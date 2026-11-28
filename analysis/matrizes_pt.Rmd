@@ -1219,7 +1219,7 @@ d_{ij}=\sqrt{K_{ii}+K_{jj}-2K_{ij}}
 
 A mesma ordem de clustering é então aplicada às linhas e colunas da matriz. Isso facilita identificar estrutura em blocos, padrões locais de similaridade e contrastes entre os kernels lineares, Gaussianos e arccosine.
 
-Como essas matrizes são quadradas, cada mapa de calor é exibido com `coord_fixed()`. A versão em inglês também exporta as figuras com `width = height`, preservando a razão visual da matriz.
+Como essas matrizes são quadradas, cada mapa de calor é exibido com `coord_fixed()`. As figuras pareadas preservam a razão quadrada de cada mapa de calor.
 
 Os mapas de calor abaixo apresentam os dois kernels lineares compartilhados e os oito kernels não lineares principais, identificados por característica. Cada matriz mantém sua própria ordenação por agrupamento e sua escala de cores; a comparação visual é estrutural, e não uma comparação direta da intensidade das cores entre painéis.
 
@@ -1306,24 +1306,28 @@ for (i in seq_len(nrow(kernel_plot_info))) {
     )
 
   kernel_plot_objects[[current_name]] <- current_plot
-  print(current_plot)
 }
 ```
 
-Para cada família de kernel não linear e fonte de informação, os diagnósticos de GY (A) e KW (B) são apresentados lado a lado. Cada painel mantém sua própria ordenação hierárquica e escala de cores. Os kernels lineares compartilhados são apresentados individualmente.
+Para cada família de kernel não linear e fonte de informação, os diagnósticos de GY (A) e KW (B) são apresentados lado a lado. Cada painel mantém sua própria ordenação hierárquica e escala de cores. Os kernels lineares compartilhados são apresentados lado a lado, com o kernel genômico ZG no painel A e o kernel fenômico ZP no painel B.
 
 ```{r kernel-diagnostic-paired, fig.width=12, fig.height=6, out.width='100%'}
 library(patchwork)
 
-kernel_pair_names <- c("GGK", "PGK", "GAK", "PAK")
+kernel_pair_names <- c("Linear", "GGK", "PGK", "GAK", "PAK")
 kernel_pair_plots <- list()
 
 for (kernel_name in kernel_pair_names) {
-  panel_gy <- kernel_plot_objects[[paste0(kernel_name, "_GY")]]
-  panel_kw <- kernel_plot_objects[[paste0(kernel_name, "_KW")]]
+  if (kernel_name == "Linear") {
+    panel_a <- kernel_plot_objects[["ZG"]]
+    panel_b <- kernel_plot_objects[["ZP"]]
+  } else {
+    panel_a <- kernel_plot_objects[[paste0(kernel_name, "_GY")]]
+    panel_b <- kernel_plot_objects[[paste0(kernel_name, "_KW")]]
+  }
 
   kernel_pair_plots[[kernel_name]] <- (
-    patchwork::wrap_plots(panel_gy, panel_kw, ncol = 2, guides = "keep") +
+    patchwork::wrap_plots(panel_a, panel_b, ncol = 2, guides = "keep") +
       patchwork::plot_annotation(tag_levels = "A")
   ) & theme(
     plot.tag = element_text(face = "bold", size = 18),

@@ -1238,7 +1238,7 @@ d_{ij}=\sqrt{K_{ii}+K_{jj}-2K_{ij}}
 
 The same clustering order is then applied to the rows and columns of the matrix. This makes it easier to identify block structure, local similarity patterns, and contrasts among the linear, Gaussian, and arccosine kernels.
 
-Because these are square matrices, each heatmap is displayed with `coord_fixed()` and exported with `width = height` so that the visual aspect ratio matches the mathematical structure of the matrix.
+Because these are square matrices, each heatmap is displayed with `coord_fixed()` so that its square aspect ratio is preserved within each paired figure.
 
 The heatmaps below show the two shared linear kernels and the eight main nonlinear kernels, identified by trait. Each matrix retains its own clustering order and color scale; the visual comparison is structural, rather than a direct comparison of color intensity across panels.
 
@@ -1326,24 +1326,28 @@ for (i in seq_len(nrow(kernel_plot_info))) {
     )
 
   kernel_plot_objects[[current_name]] <- current_plot
-  print(current_plot)
 }
 ```
 
-For each nonlinear kernel family and information source, the GY (A) and KW (B) diagnostics are displayed side by side. Each panel retains its own hierarchical ordering and color scale. The shared linear kernels are displayed individually.
+For each nonlinear kernel family and information source, the GY (A) and KW (B) diagnostics are displayed side by side. Each panel retains its own hierarchical ordering and color scale. The shared linear kernels are displayed side by side, with the genomic kernel ZG in panel A and the phenomic kernel ZP in panel B.
 
 ```{r kernel-diagnostic-paired, fig.width=12, fig.height=6, out.width='100%'}
 library(patchwork)
 
-kernel_pair_names <- c("GGK", "PGK", "GAK", "PAK")
+kernel_pair_names <- c("Linear", "GGK", "PGK", "GAK", "PAK")
 kernel_pair_plots <- list()
 
 for (kernel_name in kernel_pair_names) {
-  panel_gy <- kernel_plot_objects[[paste0(kernel_name, "_GY")]]
-  panel_kw <- kernel_plot_objects[[paste0(kernel_name, "_KW")]]
+  if (kernel_name == "Linear") {
+    panel_a <- kernel_plot_objects[["ZG"]]
+    panel_b <- kernel_plot_objects[["ZP"]]
+  } else {
+    panel_a <- kernel_plot_objects[[paste0(kernel_name, "_GY")]]
+    panel_b <- kernel_plot_objects[[paste0(kernel_name, "_KW")]]
+  }
 
   kernel_pair_plots[[kernel_name]] <- (
-    patchwork::wrap_plots(panel_gy, panel_kw, ncol = 2, guides = "keep") +
+    patchwork::wrap_plots(panel_a, panel_b, ncol = 2, guides = "keep") +
       patchwork::plot_annotation(tag_levels = "A")
   ) & theme(
     plot.tag = element_text(face = "bold", size = 18),
@@ -1365,7 +1369,11 @@ for (kernel_name in names(kernel_pair_plots)) {
   ggsave(
     filename = file.path(
       "output/Matrizes/figures",
-      paste0(kernel_name, "_GY_KW_ordered_heatmap.tiff")
+      if (kernel_name == "Linear") {
+        "ZG_ZP_ordered_heatmap.tiff"
+      } else {
+        paste0(kernel_name, "_GY_KW_ordered_heatmap.tiff")
+      }
     ),
     plot = kernel_pair_plots[[kernel_name]],
     width = 12,
@@ -1378,19 +1386,6 @@ for (kernel_name in names(kernel_pair_plots)) {
 }
 ```
 
-```{r save-kernel-diagnostic-figure-square, include=FALSE, eval=FALSE}
-for (current_name in names(kernel_plot_objects)) {
-  ggsave(
-    filename = paste0("output/Matrizes/figures/", current_name, "_ordered_heatmap.tiff"),
-    plot = kernel_plot_objects[[current_name]],
-    width = 8,
-    height = 8,
-    dpi = 300,
-    compression = "lzw",
-    bg = "white"
-  )
-}
-```
 
 ## 16. Save and reload the kernel matrices
 

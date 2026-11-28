@@ -1577,9 +1577,9 @@ for (plot_name in names(ranking_across_plots)) {
 
 ### 9.2 Valores observados e preditos
 
-Cada figura reúne os dois regimes hídricos de um ano, para uma característica e um esquema de avaliação, com 18 modelos por ambiente. Todos os pontos são mantidos, sem médias por observação. Observações repetidas nos folds ou repetições não são independentes. A linha tracejada representa a identidade. Para cada característica, os eixos de valores observados e preditos apresentam os mesmos limites e intervalos em todos os modelos, ambientes e esquemas de avaliação. Os limites abrangem toda a amplitude dos valores observados e preditos da característica. CV2 representa recuperação dentro da amostra.
+Cada figura reúne os quatro ambientes para uma característica e um esquema de avaliação, com 18 modelos por ambiente. As colunas representam os anos e as linhas representam os regimes hídricos. Todos os pontos são mantidos, sem médias por observação. Observações repetidas nos folds ou repetições não são independentes. A linha tracejada representa a identidade. Para cada característica, os eixos de valores observados e preditos apresentam os mesmos limites e intervalos em todos os modelos, ambientes e esquemas de avaliação. Os limites abrangem toda a amplitude dos valores observados e preditos da característica. CV2 representa recuperação dentro da amostra.
 
-```{r figure-observed-predicted, fig.width=16, fig.height=20}
+```{r figure-observed-predicted, fig.width=32, fig.height=20, out.width='100%'}
 observed_predicted_plots <- list()
 
 for (trait in c("GY", "KW")) {
@@ -1599,36 +1599,36 @@ for (trait in c("GY", "KW")) {
   axis_limits <- range(c(axis_limits, axis_breaks))
 
   for (cv in c("CV1", "CV2", "CV0", "CV00")) {
-    for (year in c("CS11", "CS12")) {
-      year_envs <- env_levels[startsWith(env_levels, year)]
-      environment_plots <- list()
+    environment_plots <- list()
 
-      for (env in year_envs) {
-        plot_data <- individual_predictions %>%
-          dplyr::filter(Trait == trait, CV == cv, Env == env) %>%
-          dplyr::mutate(Model = factor(Model, levels = model_class_order))
+    for (env in c(
+      "CS11_WS", "CS12_WS",
+      "CS11_WW", "CS12_WW"
+    )) {
+      plot_data <- individual_predictions %>%
+        dplyr::filter(Trait == trait, CV == cv, Env == env) %>%
+        dplyr::mutate(Model = factor(Model, levels = model_class_order))
 
-        environment_plots[[env]] <- ggplot(plot_data, aes(Observed, Predicted)) +
-          geom_point(alpha = 0.18, size = 0.6, color = ggthemes::gdocs_pal()(3)[1]) +
-          geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey40") +
-          facet_wrap(~ Model, ncol = 6,
-                     labeller = labeller(Model = as_labeller(model_labels_facet))) +
-          scale_x_continuous(breaks = axis_breaks) +
-          scale_y_continuous(breaks = axis_breaks) +
-          coord_equal(xlim = axis_limits, ylim = axis_limits) +
-          labs(title = env, x = "Observado", y = "Predito") +
-          theme_bw(base_size = 12) +
-          theme(strip.text = element_text(size = 9), axis.text = element_text(size = 9),
-                plot.title = element_text(face = "bold", hjust = 0.5))
-      }
-
-      plot_name <- paste(trait, cv, year, sep = "_")
-      cv_label <- if (cv == "CV2") "CV2 (dentro da amostra)" else cv
-      observed_predicted_plots[[plot_name]] <- patchwork::wrap_plots(environment_plots, ncol = 1) +
-        patchwork::plot_annotation(title = paste(trait, cv_label, year, sep = " | "))
-
-      print(observed_predicted_plots[[plot_name]])
+      environment_plots[[env]] <- ggplot(plot_data, aes(Observed, Predicted)) +
+        geom_point(alpha = 0.18, size = 0.6, color = ggthemes::gdocs_pal()(3)[1]) +
+        geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey40") +
+        facet_wrap(~ Model, ncol = 6,
+                   labeller = labeller(Model = as_labeller(model_labels_facet))) +
+        scale_x_continuous(breaks = axis_breaks) +
+        scale_y_continuous(breaks = axis_breaks) +
+        coord_equal(xlim = axis_limits, ylim = axis_limits) +
+        labs(title = env, x = "Observado", y = "Predito") +
+        theme_bw(base_size = 12) +
+        theme(strip.text = element_text(size = 9), axis.text = element_text(size = 9),
+              plot.title = element_text(face = "bold", hjust = 0.5))
     }
+
+    plot_name <- paste(trait, cv, sep = "_")
+    cv_label <- if (cv == "CV2") "CV2 (dentro da amostra)" else cv
+    observed_predicted_plots[[plot_name]] <- patchwork::wrap_plots(environment_plots, ncol = 2, nrow = 2) +
+      patchwork::plot_annotation(title = paste(trait, cv_label, sep = " | "))
+
+    print(observed_predicted_plots[[plot_name]])
   }
 }
 ```
@@ -1640,7 +1640,7 @@ dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
 
 for (plot_name in names(observed_predicted_plots)) {
   ggsave(file.path(figures_dir, paste0("prediction_observed_predicted_", plot_name, ".tiff")),
-         plot = observed_predicted_plots[[plot_name]], width = 16, height = 20,
+         plot = observed_predicted_plots[[plot_name]], width = 32, height = 20,
          dpi = 300, compression = "lzw", bg = "white")
 }
 ```
