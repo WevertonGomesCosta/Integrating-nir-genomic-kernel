@@ -146,7 +146,7 @@ We run one query for each growing season. This keeps the workflow transparent an
 
 The code below sends two independent requests to the NASA POWER service, one for 2011 and one for 2012. A `year` identifier is added immediately after retrieval so that the origin of each record remains explicit throughout the workflow. These yearly tables are the starting point for the inspection, plotting, and feature-engineering steps that follow.
 
-```{r get_data}
+```{r get_data, eval=FALSE}
 data_tx_2011 <- get_power(
   community = "AG",
   lonlat = station_coords,
@@ -174,7 +174,7 @@ We also save the raw daily dataset as a CSV file. This is an important reproduci
 
 After the two yearly tables are retrieved, they are merged into a single dataset, reformatted, previewed, and saved for later reuse in the pipeline.
 
-```{r get_data2}
+```{r get_data2, eval=FALSE}
 texas_climate_data <- bind_rows(data_tx_2011, data_tx_2012) %>%
   mutate(
     date = ymd(YYYYMMDD),
@@ -221,6 +221,54 @@ write.csv(
   "output/climate_results/texas_climate_data_raw.csv",
   row.names = FALSE
 )
+```
+
+During normal rendering, the saved daily records are read without repeating the NASA POWER query.
+
+```{r load_downloaded_data}
+texas_climate_data <- readr::read_csv(
+  "output/climate_results/texas_climate_data_raw.csv",
+  show_col_types = FALSE
+) %>%
+  mutate(
+    date = ymd(date),
+    year = factor(year, levels = c(2011, 2012))
+  )
+
+daily_preview_table <- texas_climate_data %>%
+  select(date, year, PRECTOTCORR, T2M_MAX, T2M_MIN, RH2M, ALLSKY_SFC_SW_DWN, WS2M) %>%
+  slice(1:10) %>%
+  mutate(
+    PRECTOTCORR = round(PRECTOTCORR, 2),
+    T2M_MAX = round(T2M_MAX, 2),
+    T2M_MIN = round(T2M_MIN, 2),
+    RH2M = round(RH2M, 1),
+    ALLSKY_SFC_SW_DWN = round(ALLSKY_SFC_SW_DWN, 2),
+    WS2M = round(WS2M, 2)
+  ) %>%
+  rename(
+    Date = date,
+    Year = year,
+    `Precipitation` = PRECTOTCORR,
+    `Tmax` = T2M_MAX,
+    `Tmin` = T2M_MIN,
+    `Relative humidity` = RH2M,
+    `Solar radiation` = ALLSKY_SFC_SW_DWN,
+    `Wind speed` = WS2M
+  )
+
+knitr::kable(
+  daily_preview_table,
+  align = "c",
+  caption = "Table 1. Sample of daily weather records retrieved from NASA POWER for the Texas trials."
+) %>%
+  kableExtra::kable_styling(
+    full_width = TRUE,
+    bootstrap_options = c("striped", "hover", "condensed", "responsive"),
+    position = "center",
+    font_size = 13
+  ) %>%
+  kableExtra::row_spec(0, bold = TRUE)
 ```
 
 ## 5. Exploratory analysis and figure generation
@@ -498,7 +546,7 @@ combined_plot <- patchwork::wrap_plots(
 print(combined_plot)
 ```
 
-```{r save_combined_main_plot, include=FALSE}
+```{r save_combined_main_plot, include=FALSE, eval=FALSE}
 ggsave(
   filename = "output/climate_results/combined_climate_plot.tiff",
   plot = combined_plot,
@@ -655,7 +703,7 @@ combined_additional_plots <- patchwork::wrap_plots(
 print(combined_additional_plots)
 ```
 
-```{r save_combined_additional_plot, include=FALSE}
+```{r save_combined_additional_plot, include=FALSE, eval=FALSE}
 ggsave(
   filename = "output/climate_results/combined_additional_climate_plots.tiff",
   plot = combined_additional_plots,
@@ -668,7 +716,7 @@ ggsave(
 ```
 
 
-```{r save_individual_climate_figures, include=FALSE}
+```{r save_individual_climate_figures, include=FALSE, eval=FALSE}
 ggsave(
   filename = "output/climate_results/daily_precipitation_overview.tiff",
   plot = p_precip_daily,
@@ -761,7 +809,7 @@ The main quantities used here are:
 
 The code below first creates the daily intermediate variables and then summarizes them by year. Calculating daily variables before annual aggregation makes the units, thresholds, and relationship between daily values and season-level summaries explicit.
 
-```{r feature_engineering}
+```{r feature_engineering, eval=FALSE}
 photoperiod_tbl <- suncalc::getSunlightTimes(
   data = tibble(
     date = unique(texas_climate_data$date),
@@ -917,6 +965,86 @@ knitr::kable(
   kableExtra::scroll_box(width = "100%", height = "320px")
 ```
 
+During normal rendering, the saved annual and expanded weather covariates are read for presentation.
+
+```{r load_engineered_climate_outputs}
+weather_covariates <- readr::read_csv(
+  "output/climate_results/environmental_covariates.csv",
+  show_col_types = FALSE
+)
+
+ecs_expanded <- readr::read_csv(
+  "output/climate_results/environmental_covariates_expanded.csv",
+  show_col_types = FALSE
+)
+
+weather_covariates_dictionary <- tibble::tibble(
+  Variable = c(
+    "TMAX_AVG", "TMIN_AVG", "GDD_CUM", "PTR_AVG", "HEAT_STRESS_DAYS", "PRECTOT",
+    "DRY_DAYS", "RH_AVG", "WS2M_AVG", "RAD_CUM", "T_AVG",
+    "DTR_AVG", "COLD_STRESS_DAYS", "RAINY_DAYS", "PREC_INTENSITY",
+    "LOW_RH_DAYS", "VPD_AVG", "VPD_STRESS_DAYS"
+  ),
+  Unit = c(
+    "°C", "°C", "°C day", "h / GDD", "days", "mm",
+    "days", "%", "m s^-1", "MJ m^-2", "°C",
+    "°C", "days", "days", "mm day^-1",
+    "days", "kPa", "days"
+  ),
+  Description = c(
+    "Average maximum temperature during the season",
+    "Average minimum temperature during the season",
+    "Accumulated growing degree days",
+    "Average daily photothermal ratio (photoperiod hours divided by GDD)",
+    "Number of heat stress days",
+    "Total precipitation during the season",
+    "Number of dry days",
+    "Average relative humidity",
+    "Average wind speed at 2 m",
+    "Accumulated shortwave radiation",
+    "Average mean temperature",
+    "Average daily temperature range",
+    "Number of cold stress days",
+    "Number of rainy days",
+    "Average rainfall intensity on rainy days",
+    "Number of low-humidity days",
+    "Average vapor pressure deficit",
+    "Number of vapor pressure deficit stress days"
+  )
+)
+
+knitr::kable(
+  weather_covariates_dictionary,
+  align = c("l", "c", "l"),
+  caption = "Table 2. Weather-derived covariates used to characterize the growing seasons and to support the construction of the weather kernel."
+) %>%
+  kableExtra::kable_styling(
+    full_width = TRUE,
+    bootstrap_options = c("striped", "hover", "condensed", "responsive"),
+    position = "center",
+    font_size = 12
+  ) %>%
+  kableExtra::row_spec(0, bold = TRUE)
+
+weather_covariates_display <- weather_covariates %>%
+  mutate(across(-year, ~ round(.x, 2))) %>%
+  rename(Year = year)
+
+knitr::kable(
+  weather_covariates_display,
+  align = c("c", rep("c", ncol(weather_covariates_display) - 1)),
+  caption = "Table 3. Annual weather-derived covariates derived from NASA POWER data for the 2011 and 2012 growing seasons."
+) %>%
+  kableExtra::kable_styling(
+    full_width = TRUE,
+    bootstrap_options = c("striped", "hover", "condensed", "responsive"),
+    position = "center",
+    font_size = 11
+  ) %>%
+  kableExtra::row_spec(0, bold = TRUE) %>%
+  kableExtra::scroll_box(width = "100%", height = "320px")
+```
+
 ### 6.2 Interpretation of the resulting weather-derived covariates
 
 The final table contains one row per year and several climatic descriptors.
@@ -948,7 +1076,7 @@ The annual and expanded covariate files contain complementary levels of detail: 
 
 Finally, the processed climate outputs are written to disk so that later modules can reuse them without repeating the download and preprocessing stages.
 
-```{r save_csv}
+```{r save_csv, eval=FALSE}
 write.csv(
   weather_covariates,
   "output/climate_results/environmental_covariates.csv",
