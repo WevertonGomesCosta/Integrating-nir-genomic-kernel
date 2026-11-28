@@ -577,7 +577,13 @@ model_info <- tibble(
   )
 )
 
+```
+
+```{r export-model-catalog, eval=FALSE}
 readr::write_csv(model_info, file.path(results_dir, "model_catalog.csv"))
+```
+
+```{r display-model-catalog}
 
 model_info %>%
   knitr::kable(
@@ -616,7 +622,7 @@ Nonlinear kernels are trait-specific. The GY models use kernels calibrated for G
 
 ```{r parallel-run, eval=FALSE}
 numCores <- parallel::detectCores()
-useCores <- max(1, numCores - 1)
+useCores <- 15L
 cl <- parallel::makeCluster(useCores)
 doParallel::registerDoParallel(cl)
 
@@ -664,7 +670,8 @@ results_list <- foreach(
     nIter = nIter,
     burnIn = burnIn,
     thin = thin,
-    saveAt = save_prefix
+    saveAt = save_prefix,
+    verbose = FALSE
   )
   end_time <- Sys.time()
 
@@ -757,9 +764,9 @@ saveRDS(all_variance, file.path(results_dir, "variance_components_raw.rds"))
 
 ## 7. Consolidating Saved Posterior Summaries
 
-Each model, trait and repetition has one `variance_metrics.rds` file. Consolidation reads only the 360 expected paths and checks component completeness before combining the results. The English version consolidates and exports the files; the Portuguese version documents the same procedure and reads the consolidated outputs.
+Each model, trait and repetition has one `variance_metrics.rds` file. Consolidation reads only the 360 expected paths and checks component completeness before combining the results. The English version consolidates and exports the files when the corresponding computational chunks are enabled. Both language versions use the saved consolidated outputs during regular rendering.
 
-```{r consolidate-saved-results}
+```{r variance-run-coverage}
 expected_runs <- expand.grid(
   Model = seq_along(models_GY),
   Rep = seq_len(num_rep),
@@ -787,6 +794,9 @@ if (!all(found_runs)) {
   stop("Missing variance summaries: ", paste(rds_files[!found_runs], collapse = ", "))
 }
 
+```
+
+```{r consolidate-saved-results, eval=FALSE}
 all_tables <- vector("list", nrow(expected_runs))
 
 for (i in seq_len(nrow(expected_runs))) {
@@ -914,6 +924,9 @@ variance_summary <- all_variance %>%
   ) %>%
   dplyr::select(-ModelNumber, -EtaIndex)
 
+```
+
+```{r export-variance-components, eval=FALSE}
 readr::write_csv(variance_summary, file.path(results_dir, "variance_components_processed.csv"))
 ```
 
@@ -929,7 +942,13 @@ variance_table <- variance_summary %>%
   dplyr::mutate(Percentage = round(100 * Percentage, 2)) %>%
   tidyr::pivot_wider(names_from = ComponentLabel, values_from = Percentage)
 
+```
+
+```{r export-variance-table, eval=FALSE}
 readr::write_csv(variance_table, file.path(results_dir, "variance_components_table_percent.csv"))
+```
+
+```{r display-variance-table}
 
 head(variance_table, 12) %>%
   knitr::kable(
@@ -946,13 +965,35 @@ head(variance_table, 12) %>%
 
 ## 10. Figure for the Article
 
-The next figure summarizes the percentage contribution of each variance component across the 18 models for both traits. To keep the x-axis readable, models are displayed as `M1` to `M18`, and the complete composition of each model is provided in Supplementary Table S1.
+The figure summarizes relative posterior variance parameter allocations across the 18 models for both traits. Models are organized into six groups according to kernel family and inclusion of weather-derived information: Linear, Gaussian, Arccosine, Linear + W, Gaussian + W, and Arccosine + W. Dashed vertical lines separate the groups. Complete model compositions are provided in Supplementary Table S1.
 
 This figure should be read as a structural summary of the fitted models, not as direct proof that combining more data sources automatically leads to stronger biological complementarity or better predictive performance.
 
 The final figure turns the processed table into a compact visual summary for interpretation.
 
-```{r variance-figure, fig.cap="Figure 3. Percentage contribution of variance components in the predictive models for grain yield (GY) and kernel weight (KW). Panel (A) shows the variance decomposition for GY and panel (B) for KW. Each stacked bar represents one predictive model, identified on the x-axis as M1-M18; the complete effect composition of each model is provided in Supplementary Table S1. Variance components are denoted as follows: E, environment; G, genomic main effect; P, phenomic main effect; W, weather-derived main effect; GE, genotype-by-environment interaction; PE, phenomic-by-environment interaction; GW, genotype-by-weather interaction; and PW, phenomic-by-weather interaction. Gaussian kernel components are denoted by GGK and PGK, and arccosine kernel components by GAK and PAK, with suffixes E and W indicating their interactions with environment and weather, respectively. Residual represents the unexplained variance.", fig.height=12, fig.width=14}
+```{r variance-figure, fig.cap="Figure 3. Relative posterior variance parameter allocations for grain yield (GY) and kernel weight (KW). Panel (A) shows GY and panel (B) shows KW. Models are organized into six groups according to kernel family and inclusion of weather-derived information. Dashed vertical lines separate these groups. E, environment; G, genomic main effect; P, phenomic main effect; W, weather-derived main effect; GE, genotype-by-environment interaction; PE, phenomic-by-environment interaction; GW, genotype-by-weather interaction; PW, phenomic-by-weather interaction. Gaussian kernel components are denoted by GGK and PGK, and arccosine kernel components by GAK and PAK, with suffixes E and W indicating their interactions with environment and weather, respectively. Residual represents residual variance. Percentages represent relative allocations of variance parameters and not proportions of phenotypic variance explained.", fig.height=12, fig.width=12}
+model_class_order <- c(
+  "M1", "M2", "M7",
+  "M3", "M4", "M8",
+  "M5", "M6", "M9",
+  "M10", "M11", "M12",
+  "M13", "M14", "M15",
+  "M16", "M17", "M18"
+)
+
+model_class_breaks <- c(
+  3.5, 6.5, 9.5, 12.5, 15.5
+)
+
+model_class_centers <- c(
+  2, 5, 8, 11, 14, 17
+)
+
+model_class_labels <- c(
+  "Linear", "Gaussian", "Arccosine",
+  "Linear + W", "Gaussian + W", "Arccosine + W"
+)
+
 component_codes_for_figure <- c(
   "E", "G", "P", "W",
   "GE", "PE", "GW", "PW",
@@ -969,29 +1010,40 @@ variance_plot_data <- variance_summary %>%
 
 variance_plot_gy_data <- variance_plot_data %>%
   dplyr::filter(Trait == "GY") %>%
-  dplyr::mutate(Model = factor(Model, levels = paste0("M", 1:18)))
+  dplyr::mutate(Model = factor(Model, levels = model_class_order))
 
 variance_plot_kw_data <- variance_plot_data %>%
   dplyr::filter(Trait == "KW") %>%
-  dplyr::mutate(Model = factor(Model, levels = paste0("M", 1:18)))
+  dplyr::mutate(Model = factor(Model, levels = model_class_order))
 
 variance_plot_gy <- ggplot(
   variance_plot_gy_data,
   aes(x = Model, y = Percentage, fill = ComponentFigure)
 ) +
-  geom_col(width = 0.75, color = "grey30", na.rm = TRUE) +
+  geom_col(width = 0.75, color = "grey30") +
+  geom_vline(
+    xintercept = model_class_breaks,
+    linewidth = 0.35,
+    linetype = "dashed",
+    color = "grey45"
+  ) +
   ggthemes::scale_fill_gdocs(
     name = "Variance\ncomponent",
     drop = FALSE
   ) +
-  scale_x_discrete(name = NULL) +
+  scale_x_discrete(name = NULL, drop = FALSE) +
   scale_y_continuous(
+    breaks = seq(0, 1, 0.25),
     labels = scales::percent_format(accuracy = 1),
     expand = expansion(mult = c(0, 0.02))
   ) +
+  coord_cartesian(
+    ylim = c(0, 1),
+    clip = "off"
+  ) +
   labs(
     title = "Grain yield (GY)",
-    y = "Proportion of total variance"
+    y = "Relative variance parameter allocation (%)"
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -1005,7 +1057,10 @@ variance_plot_gy <- ggplot(
     legend.title = element_text(face = "bold", size = 14, lineheight = 0.9),
     legend.text = element_text(size = 12),
     panel.grid.major.x = element_blank(),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(
+      t = 10, r = 10, b = 58, l = 10
+    )
   ) +
   guides(fill = guide_legend(ncol = 1, byrow = TRUE))
 
@@ -1013,33 +1068,60 @@ variance_plot_kw <- ggplot(
   variance_plot_kw_data,
   aes(x = Model, y = Percentage, fill = ComponentFigure)
 ) +
-  geom_col(width = 0.75, color = "grey30", na.rm = TRUE) +
+  geom_col(width = 0.75, color = "grey30") +
+  geom_vline(
+    xintercept = model_class_breaks,
+    linewidth = 0.35,
+    linetype = "dashed",
+    color = "grey45"
+  ) +
+  annotate(
+    "text",
+    x = model_class_centers,
+    y = -0.075,
+    label = model_class_labels,
+    fontface = "bold",
+    size = 3.7,
+    vjust = 1
+  ) +
   ggthemes::scale_fill_gdocs(
     name = "Variance\ncomponent",
     drop = FALSE
   ) +
-  scale_x_discrete(name = "Model") +
+  scale_x_discrete(name = "Model", drop = FALSE) +
   scale_y_continuous(
+    breaks = seq(0, 1, 0.25),
     labels = scales::percent_format(accuracy = 1),
     expand = expansion(mult = c(0, 0.02))
   ) +
+  coord_cartesian(
+    ylim = c(0, 1),
+    clip = "off"
+  ) +
   labs(
     title = "Kernel weight (KW)",
-    y = "Proportion of total variance"
+    y = "Relative variance parameter allocation (%)"
   ) +
   theme_minimal(base_size = 14) +
   theme(
     plot.title = element_text(face = "bold", size = 16, hjust = 0.5),
     axis.text.x = element_text(size = 12, color = "black"),
     axis.text.y = element_text(size = 12, color = "black"),
-    axis.title.x = element_text(face = "bold", size = 14),
+    axis.title.x = element_text(
+      face = "bold",
+      size = 14,
+      margin = margin(t = 34)
+    ),
     axis.title.y = element_text(face = "bold", size = 14),
     legend.position = "right",
     legend.box = "vertical",
     legend.title = element_text(face = "bold", size = 14, lineheight = 0.9),
     legend.text = element_text(size = 12),
     panel.grid.major.x = element_blank(),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(
+      t = 10, r = 10, b = 58, l = 10
+    )
   ) +
   guides(fill = guide_legend(ncol = 1, byrow = TRUE))
 
@@ -1057,7 +1139,7 @@ variance_plot <- patchwork::wrap_plots(
 print(variance_plot)
 ```
 
-```{r save-variance-figure, include=FALSE}
+```{r save-variance-figure, include=FALSE, eval=FALSE}
 ggsave(
   filename = file.path(figure_dir, "variance_components_article.tiff"),
   plot = variance_plot,

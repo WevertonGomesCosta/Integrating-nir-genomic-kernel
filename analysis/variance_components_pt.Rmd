@@ -593,7 +593,7 @@ Os kernels não lineares são específicos para cada característica. Os modelos
 
 ```{r parallel-run, eval=FALSE}
 numCores <- parallel::detectCores()
-useCores <- max(1, numCores - 1)
+useCores <- 15L
 cl <- parallel::makeCluster(useCores)
 doParallel::registerDoParallel(cl)
 
@@ -641,7 +641,8 @@ results_list <- foreach(
     nIter = nIter,
     burnIn = burnIn,
     thin = thin,
-    saveAt = save_prefix
+    saveAt = save_prefix,
+    verbose = FALSE
   )
   end_time <- Sys.time()
 
@@ -917,11 +918,33 @@ head(variance_table, 12) %>%
 
 ## 10. Figura para o artigo
 
-A figura abaixo resume a contribuição percentual de cada componente de variância nos 18 modelos para ambos os caracteres. Para manter o eixo x legível, os modelos são exibidos como `M1` a `M18`, e a composição completa de cada modelo é apresentada na Tabela Suplementar S1.
+A figura resume as alocações relativas dos parâmetros de variância a posteriori nos 18 modelos para ambos os caracteres. Os modelos são organizados em seis grupos de acordo com a família de kernel e a inclusão de informações climáticas: Linear, Gaussiano, Arccosine, Linear + W, Gaussiano + W e Arccosine + W. Linhas verticais tracejadas separam os grupos. A composição completa dos modelos é apresentada na Tabela Suplementar S1.
 
 Essa figura deve ser lida como um resumo estrutural dos modelos ajustados, e não como prova direta de que combinar mais fontes de dados leva automaticamente a maior complementaridade biológica ou melhor desempenho preditivo.
 
-```{r variance-figure, fig.cap="Figura 3. Contribuição percentual dos componentes de variância nos modelos preditivos para produtividade de grãos (GY) e peso de grãos (KW). O painel (A) mostra a decomposição da variância para GY e o painel (B) para KW. Cada barra empilhada representa um modelo preditivo, identificado no eixo x como M1-M18; a composição completa dos efeitos de cada modelo é apresentada na Tabela Suplementar S1. Os componentes de variância são indicados como: E, ambiente; G, efeito genômico principal; P, efeito fenômico principal; W, efeito climático; GE, interação genótipo por ambiente; PE, interação fenômica por ambiente; GW, interação genótipo por clima; e PW, interação fenômica por clima. Os componentes de kernel Gaussiano são indicados por GGK e PGK, e os componentes de kernel arccosine por GAK e PAK, com os sufixos E e W indicando suas interações com ambiente e clima, respectivamente. Residual representa a variância não explicada.", fig.height=12, fig.width=14}
+```{r variance-figure, fig.cap="Figura 3. Alocações relativas dos parâmetros de variância a posteriori para produtividade de grãos (GY) e peso de grãos (KW). O painel (A) apresenta GY e o painel (B) apresenta KW. Os modelos são organizados em seis grupos conforme a família de kernel e a inclusão de informações climáticas. Linhas verticais tracejadas separam os grupos. E, ambiente; G, efeito genômico principal; P, efeito fenômico principal; W, efeito climático; GE, interação genótipo por ambiente; PE, interação fenômica por ambiente; GW, interação genótipo por clima; PW, interação fenômica por clima. Os componentes gaussianos são indicados por GGK e PGK e os componentes arccosine por GAK e PAK, com os sufixos E e W indicando suas interações com ambiente e clima, respectivamente. Residual representa a variância residual. As porcentagens representam alocações relativas dos parâmetros de variância, e não proporções da variância fenotípica explicada.", fig.height=12, fig.width=12}
+model_class_order <- c(
+  "M1", "M2", "M7",
+  "M3", "M4", "M8",
+  "M5", "M6", "M9",
+  "M10", "M11", "M12",
+  "M13", "M14", "M15",
+  "M16", "M17", "M18"
+)
+
+model_class_breaks <- c(
+  3.5, 6.5, 9.5, 12.5, 15.5
+)
+
+model_class_centers <- c(
+  2, 5, 8, 11, 14, 17
+)
+
+model_class_labels <- c(
+  "Linear", "Gaussiano", "Arccosine",
+  "Linear + W", "Gaussiano + W", "Arccosine + W"
+)
+
 component_codes_for_figure <- c(
   "E", "G", "P", "W",
   "GE", "PE", "GW", "PW",
@@ -938,29 +961,40 @@ variance_plot_data <- variance_summary %>%
 
 variance_plot_gy_data <- variance_plot_data %>%
   dplyr::filter(Trait == "GY") %>%
-  dplyr::mutate(Model = factor(Model, levels = paste0("M", 1:18)))
+  dplyr::mutate(Model = factor(Model, levels = model_class_order))
 
 variance_plot_kw_data <- variance_plot_data %>%
   dplyr::filter(Trait == "KW") %>%
-  dplyr::mutate(Model = factor(Model, levels = paste0("M", 1:18)))
+  dplyr::mutate(Model = factor(Model, levels = model_class_order))
 
 variance_plot_gy <- ggplot(
   variance_plot_gy_data,
   aes(x = Model, y = Percentage, fill = ComponentFigure)
 ) +
-  geom_col(width = 0.75, color = "grey30", na.rm = TRUE) +
+  geom_col(width = 0.75, color = "grey30") +
+  geom_vline(
+    xintercept = model_class_breaks,
+    linewidth = 0.35,
+    linetype = "dashed",
+    color = "grey45"
+  ) +
   ggthemes::scale_fill_gdocs(
     name = "Componente de\nvariância",
     drop = FALSE
   ) +
-  scale_x_discrete(name = NULL) +
+  scale_x_discrete(name = NULL, drop = FALSE) +
   scale_y_continuous(
+    breaks = seq(0, 1, 0.25),
     labels = scales::percent_format(accuracy = 1),
     expand = expansion(mult = c(0, 0.02))
   ) +
+  coord_cartesian(
+    ylim = c(0, 1),
+    clip = "off"
+  ) +
   labs(
     title = "Produtividade de grãos (GY)",
-    y = "Proporção da variância total"
+    y = "Alocação relativa dos parâmetros de variância (%)"
   ) +
   theme_minimal(base_size = 14) +
   theme(
@@ -974,7 +1008,10 @@ variance_plot_gy <- ggplot(
     legend.title = element_text(face = "bold", size = 14, lineheight = 0.9),
     legend.text = element_text(size = 12),
     panel.grid.major.x = element_blank(),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(
+      t = 10, r = 10, b = 58, l = 10
+    )
   ) +
   guides(fill = guide_legend(ncol = 1, byrow = TRUE))
 
@@ -982,33 +1019,60 @@ variance_plot_kw <- ggplot(
   variance_plot_kw_data,
   aes(x = Model, y = Percentage, fill = ComponentFigure)
 ) +
-  geom_col(width = 0.75, color = "grey30", na.rm = TRUE) +
+  geom_col(width = 0.75, color = "grey30") +
+  geom_vline(
+    xintercept = model_class_breaks,
+    linewidth = 0.35,
+    linetype = "dashed",
+    color = "grey45"
+  ) +
+  annotate(
+    "text",
+    x = model_class_centers,
+    y = -0.075,
+    label = model_class_labels,
+    fontface = "bold",
+    size = 3.7,
+    vjust = 1
+  ) +
   ggthemes::scale_fill_gdocs(
     name = "Componente de\nvariância",
     drop = FALSE
   ) +
-  scale_x_discrete(name = "Modelo") +
+  scale_x_discrete(name = "Modelo", drop = FALSE) +
   scale_y_continuous(
+    breaks = seq(0, 1, 0.25),
     labels = scales::percent_format(accuracy = 1),
     expand = expansion(mult = c(0, 0.02))
   ) +
+  coord_cartesian(
+    ylim = c(0, 1),
+    clip = "off"
+  ) +
   labs(
     title = "Peso de grãos (KW)",
-    y = "Proporção da variância total"
+    y = "Alocação relativa dos parâmetros de variância (%)"
   ) +
   theme_minimal(base_size = 14) +
   theme(
     plot.title = element_text(face = "bold", size = 16, hjust = 0.5),
     axis.text.x = element_text(size = 12, color = "black"),
     axis.text.y = element_text(size = 12, color = "black"),
-    axis.title.x = element_text(face = "bold", size = 14),
+    axis.title.x = element_text(
+      face = "bold",
+      size = 14,
+      margin = margin(t = 34)
+    ),
     axis.title.y = element_text(face = "bold", size = 14),
     legend.position = "right",
     legend.box = "vertical",
     legend.title = element_text(face = "bold", size = 14, lineheight = 0.9),
     legend.text = element_text(size = 12),
     panel.grid.major.x = element_blank(),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(
+      t = 10, r = 10, b = 58, l = 10
+    )
   ) +
   guides(fill = guide_legend(ncol = 1, byrow = TRUE))
 

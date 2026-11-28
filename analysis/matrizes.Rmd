@@ -954,6 +954,7 @@ rownames(Z) <- Pheno$ObsID
 G <- tcrossprod(tcrossprod(Z, GAK1), Z)
 
 Gl <- marg.AK(y = Pheno$GY, AK1 = G, ml = 50)
+saveRDS(Gl, "output/Matrizes/Gl_GY.rds")
 
 IDs.L <- factor(Pheno$Pedigree, levels = rownames(GAK1))
 Z.L <- as.matrix(model.matrix(~ IDs.L - 1))
@@ -993,6 +994,7 @@ ZD <- tcrossprod(Z0, PAK1)
 P <- tcrossprod(ZD, Z0)
 
 Pl <- marg.AK(y = Pheno$GY, AK1 = P, ml = 50)
+saveRDS(Pl, "output/Matrizes/Pl_GY.rds")
 
 IDs.L <- rownames(NIR.all)
 Z.L <- as.matrix(model.matrix(~ IDs.L - 1))
@@ -1031,15 +1033,15 @@ PAKW[1:5, 1:5]
 
 ### 13.5 One-time trait-specific calibration for kernel weight (KW)
 
-The matrices above reproduce the existing GY-calibrated nonlinear kernels. To construct the corresponding KW-calibrated Gaussian and arccosine kernels, the following chunk uses the same distances, parameter bounds, marginal-likelihood functions, and recursion rules, replacing only the response by `Pheno$KW`. It reads the saved inputs and writes separate `_KW` outputs, without repeating the GY calibration or the BGLR prediction stage. The chunk is disabled for regular rendering; it is executed explicitly once during the KW calibration step.
+The matrices above reproduce the existing GY-calibrated nonlinear kernels. To construct the corresponding KW-calibrated Gaussian and arccosine kernels, the following chunk uses the same distances, parameter bounds, marginal-likelihood functions, and recursion rules, replacing only the response by `Pheno$KW`. It uses the shared objects available in memory and writes separate `_KW` outputs, without repeating the GY calibration or the BGLR prediction stage. The chunk is disabled for regular rendering; it is executed explicitly once during the KW calibration step.
 
 ```{r kw-trait-calibration, eval=FALSE}
 # One-time KW calibration. The Gaussian and arccosine functions are
 # defined above; only the KW-dependent parameters are estimated here.
-Pheno_KW <- readRDS("output/Matrizes/Pheno.rds")
-NIR_KW <- as.matrix(readRDS("output/Matrizes/NIR.all.rds"))
-ZEZE_KW <- as.matrix(readRDS("output/Matrizes/ZEZE.rds"))
-ZW_KW <- as.matrix(readRDS("output/Matrizes/ZW.rds"))
+Pheno_KW <- Pheno
+NIR_KW <- as.matrix(NIR.all)
+ZEZE_KW <- as.matrix(ZEZE)
+ZW_KW <- as.matrix(ZW)
 
 Geno_KW <- as.data.frame(data.table::fread(
   "data/GAPIT.Genotype.Numerical.txt"
@@ -1144,13 +1146,15 @@ print(data.frame(
 ))
 ```
 
-Gaussian parameters and KW depths are read from the persisted calibration files. The GY depths (49 for both kernels) are the values documented in the previous manuscript; they were not saved as separate RDS objects. The table reports these historical results without rerunning the search.
+Gaussian parameters and arccosine depths for both traits are read from their respective calibration files. The table reports the estimated parameters without rerunning the calibration.
 
 ```{r kernel-parameters}
 solG <- readRDS("output/Matrizes/solG_GY.RDS")
 solP <- readRDS("output/Matrizes/solP_GY.RDS")
 solG_KW <- readRDS("output/Matrizes/solG_KW.RDS")
 solP_KW <- readRDS("output/Matrizes/solP_KW.RDS")
+Gl_GY <- readRDS("output/Matrizes/Gl_GY.rds")
+Pl_GY <- readRDS("output/Matrizes/Pl_GY.rds")
 Gl_KW <- readRDS("output/Matrizes/Gl_KW.rds")
 Pl_KW <- readRDS("output/Matrizes/Pl_KW.rds")
 
@@ -1160,8 +1164,8 @@ kernel_parameters <- data.frame(
   PhenomicGaussianH = c(solP$par[1], solP_KW$par[1]),
   GenomicGaussianPhi = c(solG$par[2], solG_KW$par[2]),
   PhenomicGaussianPhi = c(solP$par[2], solP_KW$par[2]),
-  GenomicArccosineDepth = c(49L, Gl_KW),
-  PhenomicArccosineDepth = c(49L, Pl_KW)
+  GenomicArccosineDepth = c(Gl_GY, Gl_KW),
+  PhenomicArccosineDepth = c(Pl_GY, Pl_KW)
 )
 
 knitr::kable(
@@ -1326,7 +1330,55 @@ for (i in seq_len(nrow(kernel_plot_info))) {
 }
 ```
 
-```{r save-kernel-diagnostic-figure-square, include=FALSE}
+For each nonlinear kernel family and information source, the GY (A) and KW (B) diagnostics are displayed side by side. Each panel retains its own hierarchical ordering and color scale. The shared linear kernels are displayed individually.
+
+```{r kernel-diagnostic-paired, fig.width=12, fig.height=6, out.width='100%'}
+library(patchwork)
+
+kernel_pair_names <- c("GGK", "PGK", "GAK", "PAK")
+kernel_pair_plots <- list()
+
+for (kernel_name in kernel_pair_names) {
+  panel_gy <- kernel_plot_objects[[paste0(kernel_name, "_GY")]]
+  panel_kw <- kernel_plot_objects[[paste0(kernel_name, "_KW")]]
+
+  kernel_pair_plots[[kernel_name]] <- (
+    patchwork::wrap_plots(panel_gy, panel_kw, ncol = 2, guides = "keep") +
+      patchwork::plot_annotation(tag_levels = "A")
+  ) & theme(
+    plot.tag = element_text(face = "bold", size = 18),
+    plot.title = element_text(size = 14),
+    plot.subtitle = element_text(size = 12),
+    axis.title = element_text(size = 13),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 11)
+  )
+
+  print(kernel_pair_plots[[kernel_name]])
+}
+```
+
+The paired supplementary figures can be exported as high-resolution TIFF files using the following code.
+
+```{r save-kernel-diagnostic-paired, eval=FALSE}
+for (kernel_name in names(kernel_pair_plots)) {
+  ggsave(
+    filename = file.path(
+      "output/Matrizes/figures",
+      paste0(kernel_name, "_GY_KW_ordered_heatmap.tiff")
+    ),
+    plot = kernel_pair_plots[[kernel_name]],
+    width = 12,
+    height = 6,
+    units = "in",
+    dpi = 300,
+    compression = "lzw",
+    bg = "white"
+  )
+}
+```
+
+```{r save-kernel-diagnostic-figure-square, include=FALSE, eval=FALSE}
 for (current_name in names(kernel_plot_objects)) {
   ggsave(
     filename = paste0("output/Matrizes/figures/", current_name, "_ordered_heatmap.tiff"),
@@ -1344,7 +1396,7 @@ for (current_name in names(kernel_plot_objects)) {
 
 Each `.rds` file preserves an R object, including its numerical matrix entries and row and column labels. Saving the constructed kernels allows subsequent analyses to read the same objects without recalculating the preceding transformations.
 
-The chunk below documents persistence of the shared and GY objects using the explicit file names defined above. To reproduce construction from raw data, execute the construction and calibration chunks in order, execute `matrix-file-names` without loading the existing matrices, and save the shared and GY objects before running `kw-trait-calibration`, which uses those persisted inputs. Persistence of KW kernels and their parameters is documented in Section 13.5. During normal rendering, none of these writing chunks are executed.
+The chunk below documents persistence of the shared and GY objects using the explicit file names defined above. To reproduce construction from raw data, execute the construction and calibration chunks in order, execute `matrix-file-names` without loading the existing matrices, and execute `kw-trait-calibration` using the shared objects in memory before saving the shared and GY objects. Persistence of KW kernels and their parameters is documented in Section 13.5. During normal rendering, none of these writing chunks are executed.
 
 ```{r save-and-clean, message=FALSE, eval=FALSE}
 gy_and_shared_names <- c(shared_matrix_names, nonlinear_names)

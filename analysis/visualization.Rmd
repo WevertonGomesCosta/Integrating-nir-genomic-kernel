@@ -63,7 +63,7 @@ env_levels <- c("CS11_WS", "CS11_WW", "CS12_WS", "CS12_WW")
 
 ## 2. Model catalog used in the prediction summaries
 
-The catalog defines the 18 models compared in the prediction study. The column `Model` gives the label used in manuscript tables and figures (`M1`--`M18`), whereas `EtaName` keeps the computational identifier used internally in file names and BGLR run folders (`Eta1`--`Eta18`).
+The catalog defines the 18 models compared in the prediction study. The column `Model` gives the identifier used in manuscript tables (`M1`--`M18`), whereas `EtaName` keeps the computational identifier used internally in file names and BGLR run folders (`Eta1`--`Eta18`).
 
 ```{r model-catalog}
 model_catalog <- tibble(
@@ -984,19 +984,47 @@ dplyr::bind_rows(
 
 ### 8.1 Complementary metrics and supplementary comparisons
 
-The complete metric table includes the four environments and across-environment mean, with valid counts. Pearson comparisons are exported in two CSVs, one per trait, with 3,060 rows each. Positive differences favor model B; simultaneous intervals excluding zero indicate detectable differences at the family level. Scientific contrasts guide discussion. No inferential comparisons are performed for Spearman or Czekanowski.
+The Spearman and Czekanowski tables present the four environments and across-environment mean (mean ± SD). The consolidated CSVs retain valid counts and unrounded values. Pearson comparisons are exported in two CSVs, one per trait, with 3,060 rows each. Positive differences favor model B; simultaneous intervals excluding zero indicate detectable differences at the family level. Scientific contrasts guide discussion. No inferential comparisons are performed for Spearman or Czekanowski.
 
 ```{r complementary-metric-table}
-metric_summary %>%
-  dplyr::select(Trait, CV, Scope, Model, MeanCorrelation, SDCorrelation,
-                MeanSpearman, SDSpearman, MeanCzekanowski, SDCzekanowski,
-                N_Pearson, N_Spearman, N_Czekanowski) %>%
-  knitr::kable(caption = "Within- and across-environment metrics.", digits = 4) %>%
+complementary_table_data <- metric_summary %>%
+  tidyr::pivot_longer(
+    cols = c(MeanSpearman, SDSpearman, MeanCzekanowski, SDCzekanowski),
+    names_to = c(".value", "Metric"), names_pattern = "(Mean|SD)(.*)"
+  ) %>%
+  dplyr::mutate(
+    CV = factor(CV, levels = c("CV1", "CV2", "CV0", "CV00")),
+    Model = factor(Model, levels = paste0("M", 1:18)),
+    Scope = factor(Scope, levels = c(env_levels, "Across")),
+    Value = sprintf("%.3f ± %.3f", Mean, SD)
+  ) %>%
+  dplyr::select(Trait, CV, Model, Metric, Scope, Value) %>%
+  tidyr::pivot_wider(names_from = Scope, values_from = Value) %>%
+  dplyr::arrange(Trait, CV, Model)
+
+spearman_table <- complementary_table_data %>%
+  dplyr::filter(Metric == "Spearman") %>%
+  dplyr::select(Trait, CV, Model, dplyr::all_of(c(env_levels, "Across")))
+
+czekanowski_table <- complementary_table_data %>%
+  dplyr::filter(Metric == "Czekanowski") %>%
+  dplyr::select(Trait, CV, Model, dplyr::all_of(c(env_levels, "Across")))
+
+spearman_table %>%
+  knitr::kable(caption = "Spearman correlation: mean ± SD within and across environments.") %>%
   kableExtra::kable_styling(
     bootstrap_options = c("striped", "hover", "condensed", "responsive"),
     full_width = TRUE, position = "center", font_size = 13
   ) %>%
-  kableExtra::scroll_box(width = "100%", height = "360px")
+  kableExtra::scroll_box(width = "100%", height = "420px")
+
+czekanowski_table %>%
+  knitr::kable(caption = "Czekanowski index: mean ± SD within and across environments.") %>%
+  kableExtra::kable_styling(
+    bootstrap_options = c("striped", "hover", "condensed", "responsive"),
+    full_width = TRUE, position = "center", font_size = 13
+  ) %>%
+  kableExtra::scroll_box(width = "100%", height = "420px")
 ```
 
 ```{r bootstrap-coverage-table}
@@ -1123,11 +1151,32 @@ genotype_ranking %>%
 
 ## 9. Figures
 
-The original Pearson figures retain the M1–M18 catalog and presentation style. Bars are arithmetic means; error bars are standard deviations of individual fold metrics, not standard errors or confidence intervals. CV1/CV2 summaries include four environments; CV0/CV00 keep the held-out environment fixed within each panel. Fold genotype membership varies across repetitions, in addition to MCMC variability. CV2 represents in-sample recovery.
+The prediction figures identify models as M1–M18, grouped by kernel family and inclusion of W, as in Figure 3. The model catalog provides the full specifications. Bars are arithmetic means; error bars are standard deviations of individual fold metrics, not standard errors or confidence intervals. CV1/CV2 summaries include four environments; CV0/CV00 keep the held-out environment fixed within each panel. Fold genotype membership varies across repetitions, in addition to MCMC variability. CV2 represents in-sample recovery.
 
 ```{r figure-cv12}
 group_levels_en <- c("Genomic", "Phenomic", "Combined")
-model_levels_en <- model_catalog$Model
+model_class_order <- c(
+  "M1", "M2", "M7", "M3", "M4", "M8", "M5", "M6", "M9",
+  "M10", "M11", "M12", "M13", "M14", "M15", "M16", "M17", "M18"
+)
+model_class_breaks <- c(3.5, 6.5, 9.5, 12.5, 15.5)
+model_class_centers <- c(2, 5, 8, 11, 14, 17)
+model_class_labels <- c("Linear", "Gaussian", "Arccosine")
+model_class_labels <- c(model_class_labels, paste0(model_class_labels, " + W"))
+model_class_axis <- paste0(model_class_labels, "\n ")
+model_levels_en <- model_class_order
+
+# Short model IDs with the class name centered below each group of three.
+model_labels_axis <- setNames(paste0(model_class_order, "\n \n "), model_class_order)
+model_labels_axis[model_class_centers] <- paste0(
+  model_class_order[model_class_centers], "\n", model_class_axis
+)
+
+# Each scatterplot panel identifies the model and its class.
+model_labels_facet <- setNames(
+  paste0(model_class_order, " | ", rep(model_class_labels, each = 3)),
+  model_class_order
+)
 
 cv12_plot_data <- cv12_summary %>%
   dplyr::mutate(
@@ -1140,12 +1189,27 @@ plot_gy <- cv12_plot_data %>%
   dplyr::filter(Trait == "GY") %>%
   ggplot(aes(x = Model, y = MeanCorrelation, fill = Group)) +
   geom_col(width = 0.75, color = "grey30", linewidth = 0.25, na.rm = TRUE) +
-  geom_text(aes(label = round(MeanCorrelation,3)), position = position_stack(vjust = 0.5), angle = 90) +
+  geom_text(
+    aes(
+      y = ifelse(
+        MeanCorrelation - SDCorrelation >
+          MeanCorrelation / 2 + 0.08,
+        MeanCorrelation / 2,
+        MeanCorrelation + SDCorrelation + 0.10
+      ),
+      label = sprintf("%.3f", MeanCorrelation)
+    ),
+    angle = 90,
+    hjust = 0.5,
+    vjust = 0.5,
+    show.legend = FALSE
+  ) +
   geom_errorbar(aes(ymin = MeanCorrelation - SDCorrelation, ymax = MeanCorrelation + SDCorrelation), width = 0.20, linewidth = 0.35, na.rm = TRUE) +
   geom_hline(yintercept = 0, linetype = "dashed", color = "grey40", linewidth = 0.35) +
-  scale_x_discrete(name = "Model") +
-  scale_y_continuous(name = "Predictive correlation", breaks = seq(-1, 1, by = 0.2), expand = expansion(mult = c(0, 0.02))) +
-    facet_wrap(~ CV) +
+  geom_vline(xintercept = model_class_breaks, linetype = "dashed", color = "grey45", linewidth = 0.35) +
+  scale_x_discrete(name = "Model", labels = model_labels_axis) +
+  scale_y_continuous(name = "Predictive correlation", breaks = seq(-1, 1, by = 0.2), expand = expansion(mult = c(0, 0.08))) +
+    facet_wrap(~ CV, labeller = labeller(CV = c(CV1 = "CV1", CV2 = "CV2"))) +
   ggthemes::scale_fill_gdocs(
     name = "Comparison group",
     limits = group_levels_en,
@@ -1154,7 +1218,7 @@ plot_gy <- cv12_plot_data %>%
   ) +
   labs(title = "Predictive ability for grain yield (GY)") +
   theme_bw(base_size = 16) +
-  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 16, color = "black"), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
+  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 10, color = "black", hjust = 0.5, vjust = 1, lineheight = 0.95), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
 
 plot_gy
 
@@ -1162,12 +1226,27 @@ plot_kw <- cv12_plot_data %>%
   dplyr::filter(Trait == "KW") %>%
   ggplot(aes(x = Model, y = MeanCorrelation, fill = Group)) +
   geom_col(width = 0.75, color = "grey30", linewidth = 0.25, na.rm = TRUE) +
-  geom_text(aes(label = round(MeanCorrelation,3)), position = position_stack(vjust = 0.5), angle = 90) +
+  geom_text(
+    aes(
+      y = ifelse(
+        MeanCorrelation - SDCorrelation >
+          MeanCorrelation / 2 + 0.08,
+        MeanCorrelation / 2,
+        MeanCorrelation + SDCorrelation + 0.10
+      ),
+      label = sprintf("%.3f", MeanCorrelation)
+    ),
+    angle = 90,
+    hjust = 0.5,
+    vjust = 0.5,
+    show.legend = FALSE
+  ) +
   geom_errorbar(aes(ymin = MeanCorrelation - SDCorrelation, ymax = MeanCorrelation + SDCorrelation), width = 0.20, linewidth = 0.35, na.rm = TRUE) +
   geom_hline(yintercept = 0, linetype = "dashed", color = "grey40", linewidth = 0.35) +
-  scale_x_discrete(name = "Model") +
-  scale_y_continuous(name = "Predictive correlation", breaks = seq(-1, 1, by = 0.2), expand = expansion(mult = c(0, 0.02))) +
-    facet_wrap(~ CV) +
+  geom_vline(xintercept = model_class_breaks, linetype = "dashed", color = "grey45", linewidth = 0.35) +
+  scale_x_discrete(name = "Model", labels = model_labels_axis) +
+  scale_y_continuous(name = "Predictive correlation", breaks = seq(-1, 1, by = 0.2), expand = expansion(mult = c(0, 0.08))) +
+    facet_wrap(~ CV, labeller = labeller(CV = c(CV1 = "CV1", CV2 = "CV2"))) +
   ggthemes::scale_fill_gdocs(
     name = "Comparison group",
     limits = group_levels_en,
@@ -1176,15 +1255,15 @@ plot_kw <- cv12_plot_data %>%
   ) +
   labs(title = "Predictive ability for kernel weight (KW)") +
   theme_bw(base_size = 16) +
-  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 16, color = "black"), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
+  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 10, color = "black", hjust = 0.5, vjust = 1, lineheight = 0.95), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
 
 plot_kw
 ```
 
 ```{r save-figure-cv12, eval=FALSE}
 dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
-ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy, width = 16, height = 10, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw, width = 16, height = 10, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
 ```
 
 ```{r figure-cvloo}
@@ -1198,15 +1277,6 @@ cvloo_plot_data <- cvloo_summary %>%
 
 plot_gy_cv00 <- cvloo_plot_data %>%
   dplyr::filter(Trait == "GY", CV == "CV00") %>%
-  dplyr::mutate(
-    label_value = sprintf("%.3f", MeanCorrelation),
-    label_inside = MeanCorrelation >= 0.25,
-    label_y = dplyr::if_else(
-      label_inside,
-      MeanCorrelation / 2,
-      MeanCorrelation + SDCorrelation + 0.1
-    )
-  ) %>%
   ggplot(aes(x = Model, y = MeanCorrelation, fill = Group)) +
   geom_col(
     width = 0.75,
@@ -1215,8 +1285,14 @@ plot_gy_cv00 <- cvloo_plot_data %>%
   ) +
   geom_text(
     aes(
-      y = label_y,
-      label = label_value),
+      y = ifelse(
+        MeanCorrelation - SDCorrelation >
+          MeanCorrelation / 2 + 0.08,
+        MeanCorrelation / 2,
+        MeanCorrelation + SDCorrelation + 0.10
+      ),
+      label = sprintf("%.3f", MeanCorrelation)
+    ),
     angle = 90,
     hjust = 0.5,
     vjust = 0.5,
@@ -1237,11 +1313,12 @@ plot_gy_cv00 <- cvloo_plot_data %>%
     linetype = "dashed",
     color = "grey40"
   ) +
-  scale_x_discrete(name = "Model") +
+  geom_vline(xintercept = model_class_breaks, linetype = "dashed", color = "grey45", linewidth = 0.35) +
+  scale_x_discrete(name = "Model", labels = model_labels_axis) +
   scale_y_continuous(
     name = "Predictive correlation",
     breaks = seq(-1, 1, by = 0.2),
-    expand = expansion(mult = c(0, 0.02))
+    expand = expansion(mult = c(0, 0.20))
   ) +
   ggthemes::scale_fill_gdocs(
     name = "Comparison group",
@@ -1251,7 +1328,7 @@ plot_gy_cv00 <- cvloo_plot_data %>%
   ) +
   labs(title = "Predictive ability in CV00 for grain yield (GY)") +
   theme_bw(base_size = 16) +
-  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 16, color = "black"), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
+  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 10, color = "black", hjust = 0.5, vjust = 1, lineheight = 0.95), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
 
 plot_gy_cv00
 
@@ -1263,61 +1340,16 @@ plot_gy_cv0 <- cvloo_plot_data %>%
     color = "grey30",
     na.rm = TRUE
   ) +
-  geom_text(aes(label = round(MeanCorrelation,3)), position = position_stack(vjust = 0.5), angle = 90) +
-  geom_errorbar(
-    aes(
-      ymin = MeanCorrelation - SDCorrelation,
-      ymax = MeanCorrelation + SDCorrelation
-    ),
-    width = 0.20,
-    linewidth = 0.35,
-    na.rm = TRUE
-  ) +
-  facet_wrap(~ Env_leave, ncol = 2) +
-  geom_hline(
-    yintercept = 0,
-    linetype = "dashed",
-    color = "grey40"
-  ) +
-  scale_x_discrete(name = "Model") +
-  scale_y_continuous(
-    name = "Predictive correlation",
-    breaks = seq(-1, 1, by = 0.2),
-    expand = expansion(mult = c(0, 0.02))
-  ) +
-  ggthemes::scale_fill_gdocs(
-    name = "Comparison group",
-    limits = group_levels_en,
-    drop = FALSE,
-    guide = guide_legend(title.position = "top", nrow = 1, byrow = TRUE)
-  ) +
-  labs(title = "Predictive ability in CV0 for grain yield (GY)") +
-  theme_bw(base_size = 16) +
-  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 16, color = "black"), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
-
-plot_gy_cv0
-
-plot_kw_cv00 <- cvloo_plot_data %>%
-  dplyr::filter(Trait == "KW", CV == "CV00") %>%
-  dplyr::mutate(
-    label_value = sprintf("%.3f", MeanCorrelation),
-    label_inside = MeanCorrelation >= 0.25,
-    label_y = dplyr::if_else(
-      label_inside,
-      MeanCorrelation / 2,
-      MeanCorrelation + SDCorrelation + 0.1
-    )
-  ) %>%
-  ggplot(aes(x = Model, y = MeanCorrelation, fill = Group)) +
-  geom_col(
-    width = 0.75,
-    color = "grey30",
-    na.rm = TRUE
-  ) +
   geom_text(
     aes(
-      y = label_y,
-      label = label_value),
+      y = ifelse(
+        MeanCorrelation - SDCorrelation >
+          MeanCorrelation / 2 + 0.08,
+        MeanCorrelation / 2,
+        MeanCorrelation + SDCorrelation + 0.10
+      ),
+      label = sprintf("%.3f", MeanCorrelation)
+    ),
     angle = 90,
     hjust = 0.5,
     vjust = 0.5,
@@ -1338,11 +1370,12 @@ plot_kw_cv00 <- cvloo_plot_data %>%
     linetype = "dashed",
     color = "grey40"
   ) +
-  scale_x_discrete(name = "Model") +
+  geom_vline(xintercept = model_class_breaks, linetype = "dashed", color = "grey45", linewidth = 0.35) +
+  scale_x_discrete(name = "Model", labels = model_labels_axis) +
   scale_y_continuous(
     name = "Predictive correlation",
     breaks = seq(-1, 1, by = 0.2),
-    expand = expansion(mult = c(0, 0.02))
+    expand = expansion(mult = c(0, 0.20))
   ) +
   ggthemes::scale_fill_gdocs(
     name = "Comparison group",
@@ -1350,21 +1383,35 @@ plot_kw_cv00 <- cvloo_plot_data %>%
     drop = FALSE,
     guide = guide_legend(title.position = "top", nrow = 1, byrow = TRUE)
   ) +
-  labs(title = "Predictive ability in CV00 for kernel weight (KW)") +
+  labs(title = "Predictive ability in CV0 for grain yield (GY)") +
   theme_bw(base_size = 16) +
-  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 16, color = "black"), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
+  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 10, color = "black", hjust = 0.5, vjust = 1, lineheight = 0.95), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
 
-plot_kw_cv00
+plot_gy_cv0
 
-plot_kw_cv0 <- cvloo_plot_data %>%
-  dplyr::filter(Trait == "KW", CV == "CV0") %>%
+plot_kw_cv00 <- cvloo_plot_data %>%
+  dplyr::filter(Trait == "KW", CV == "CV00") %>%
   ggplot(aes(x = Model, y = MeanCorrelation, fill = Group)) +
   geom_col(
     width = 0.75,
     color = "grey30",
     na.rm = TRUE
   ) +
-  geom_text(aes(label = round(MeanCorrelation,3)), position = position_stack(vjust = 0.5), angle = 90) +
+  geom_text(
+    aes(
+      y = ifelse(
+        MeanCorrelation - SDCorrelation >
+          MeanCorrelation / 2 + 0.08,
+        MeanCorrelation / 2,
+        MeanCorrelation + SDCorrelation + 0.10
+      ),
+      label = sprintf("%.3f", MeanCorrelation)
+    ),
+    angle = 90,
+    hjust = 0.5,
+    vjust = 0.5,
+    show.legend = FALSE
+  ) +
   geom_errorbar(
     aes(
       ymin = MeanCorrelation - SDCorrelation,
@@ -1380,11 +1427,69 @@ plot_kw_cv0 <- cvloo_plot_data %>%
     linetype = "dashed",
     color = "grey40"
   ) +
-  scale_x_discrete(name = "Model") +
+  geom_vline(xintercept = model_class_breaks, linetype = "dashed", color = "grey45", linewidth = 0.35) +
+  scale_x_discrete(name = "Model", labels = model_labels_axis) +
   scale_y_continuous(
     name = "Predictive correlation",
     breaks = seq(-1, 1, by = 0.2),
-    expand = expansion(mult = c(0, 0.02))
+    expand = expansion(mult = c(0, 0.20))
+  ) +
+  ggthemes::scale_fill_gdocs(
+    name = "Comparison group",
+    limits = group_levels_en,
+    drop = FALSE,
+    guide = guide_legend(title.position = "top", nrow = 1, byrow = TRUE)
+  ) +
+  labs(title = "Predictive ability in CV00 for kernel weight (KW)") +
+  theme_bw(base_size = 16) +
+  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 10, color = "black", hjust = 0.5, vjust = 1, lineheight = 0.95), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
+
+plot_kw_cv00
+
+plot_kw_cv0 <- cvloo_plot_data %>%
+  dplyr::filter(Trait == "KW", CV == "CV0") %>%
+  ggplot(aes(x = Model, y = MeanCorrelation, fill = Group)) +
+  geom_col(
+    width = 0.75,
+    color = "grey30",
+    na.rm = TRUE
+  ) +
+  geom_text(
+    aes(
+      y = ifelse(
+        MeanCorrelation - SDCorrelation >
+          MeanCorrelation / 2 + 0.08,
+        MeanCorrelation / 2,
+        MeanCorrelation + SDCorrelation + 0.10
+      ),
+      label = sprintf("%.3f", MeanCorrelation)
+    ),
+    angle = 90,
+    hjust = 0.5,
+    vjust = 0.5,
+    show.legend = FALSE
+  ) +
+  geom_errorbar(
+    aes(
+      ymin = MeanCorrelation - SDCorrelation,
+      ymax = MeanCorrelation + SDCorrelation
+    ),
+    width = 0.20,
+    linewidth = 0.35,
+    na.rm = TRUE
+  ) +
+  facet_wrap(~ Env_leave, ncol = 2) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    color = "grey40"
+  ) +
+  geom_vline(xintercept = model_class_breaks, linetype = "dashed", color = "grey45", linewidth = 0.35) +
+  scale_x_discrete(name = "Model", labels = model_labels_axis) +
+  scale_y_continuous(
+    name = "Predictive correlation",
+    breaks = seq(-1, 1, by = 0.2),
+    expand = expansion(mult = c(0, 0.20))
   ) +
   ggthemes::scale_fill_gdocs(
     name = "Comparison group",
@@ -1394,80 +1499,135 @@ plot_kw_cv0 <- cvloo_plot_data %>%
   ) +
   labs(title = "Predictive ability in CV0 for kernel weight (KW)") +
   theme_bw(base_size = 16) +
-  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 16, color = "black"), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
+  theme(plot.title = element_text(face = "bold", size = 18, hjust = 0.5), axis.text.x = element_text(size = 10, color = "black", hjust = 0.5, vjust = 1, lineheight = 0.95), axis.text.y = element_text(size = 14, color = "black"), axis.title = element_text(face = "bold", size = 16), legend.position = "top", legend.title = element_text(face = "bold", size = 16), legend.text = element_text(size = 14))
 
 plot_kw_cv0
 ```
 
 ```{r save-figure-cvloo, eval=FALSE}
-ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00, width = 16, height = 10, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0, width = 16, height = 10, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00, width = 16, height = 10, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0, width = 16, height = 10, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
 ```
 
-### 9.1 Spearman and Czekanowski
+### 9.1 Across-environment ranking and selection overlap
 
-The supplementary figures are descriptive and present means and standard deviations of fold-level values.
+The heatmaps show across-environment means of Spearman and Czekanowski, giving equal weight to the four environments. Fold-level metric means and standard deviations are available in the tables in Section 8.1. CV2 is in-sample recovery, not independent validation. No inferential comparisons are performed for these metrics.
 
-```{r figure-complementary-metrics}
-complementary_plot_data <- metric_summary %>%
+```{r figure-ranking-across, fig.width=10, fig.height=9}
+ranking_across_data <- metric_summary %>%
+  dplyr::filter(Scope == "Across") %>%
   tidyr::pivot_longer(
     cols = c(MeanSpearman, SDSpearman, MeanCzekanowski, SDCzekanowski),
     names_to = c(".value", "Metric"), names_pattern = "(Mean|SD)(.*)"
   ) %>%
-  dplyr::mutate(Model = factor(Model, levels = model_catalog$Model),
-                Scope = factor(Scope, levels = c(env_levels, "Across")))
+  dplyr::mutate(
+    KernelClass = factor(rep(model_class_labels, each = 3)[match(Model, model_class_order)],
+                         levels = model_class_labels),
+    Model = factor(Model, levels = rev(model_class_order)),
+    Trait = factor(Trait, levels = c("GY", "KW")),
+    CV = factor(CV, levels = c("CV1", "CV2", "CV0", "CV00"))
+  )
 
-complementary_plots <- list()
+ranking_across_plots <- list()
 
-for (trait in c("GY", "KW")) {
-  for (cv in c("CV1", "CV2", "CV0", "CV00")) {
-    for (metric in c("Spearman", "Czekanowski")) {
-      plot_data <- complementary_plot_data %>%
-        dplyr::filter(Trait == trait, CV == cv, Metric == metric)
+for (metric in c("Spearman", "Czekanowski")) {
+  plot_data <- ranking_across_data %>% dplyr::filter(Metric == metric)
+  metric_label <- if (metric == "Spearman") "Spearman correlation" else "Czekanowski index"
+  plot_name <- paste(metric, "across_environments_heatmap", sep = "_")
 
-      plot_name <- paste(trait, cv, metric, sep = "_")
+  ranking_across_plots[[plot_name]] <- ggplot(plot_data, aes(CV, Model, fill = Mean)) +
+    geom_tile(color = "white", linewidth = 0.4) +
+    geom_text(aes(label = sprintf("%.3f", Mean), color = Mean >= 0.55), size = 3.5) +
+    scale_color_manual(values = c("FALSE" = "black", "TRUE" = "white"), guide = "none") +
+    facet_grid(KernelClass ~ Trait, scales = "free_y", space = "free_y", switch = "y") +
+    scale_x_discrete(labels = c(CV1 = "CV1", CV2 = "CV2", CV0 = "CV0", CV00 = "CV00"),
+                     expand = c(0, 0), position = "top") +
+    scale_y_discrete(expand = c(0, 0)) +
+    scale_fill_gradientn(colors = c("#F7FBFF", "#9ECAE1", "#08519C", "#08306B"),
+                         values = c(0, 0.4, 0.65, 1), limits = c(0, 1),
+                         breaks = seq(0, 1, 0.2), name = "Mean") +
+    labs(title = metric_label, x = NULL, y = NULL,
+         caption = "Across-environment means; CV2 = in-sample recovery. SDs in supplementary tables.") +
+    theme_bw(base_size = 12) +
+    theme(
+      plot.title = element_text(face = "bold", hjust = 0.5, size = 15),
+      strip.placement = "outside",
+      strip.background = element_rect(fill = "grey95", colour = NA),
+      strip.text.y.left = element_text(angle = 0, face = "bold", size = 10),
+      strip.text.x = element_text(face = "bold", size = 12),
+      axis.text = element_text(color = "black"),
+      axis.ticks = element_blank(), panel.grid = element_blank(),
+      panel.border = element_blank(), panel.spacing.y = grid::unit(2, "mm"),
+      panel.spacing.x = grid::unit(4, "mm"), legend.position = "bottom",
+      legend.key.width = grid::unit(1.4, "cm"),
+      plot.caption = element_text(hjust = 0, size = 10)
+    )
 
-      complementary_plots[[plot_name]] <- ggplot(plot_data, aes(Model, Mean, fill = Metric)) +
-        geom_col(width = 0.75, color = "grey30", linewidth = 0.25) +
-        geom_errorbar(aes(ymin = Mean - SD, ymax = Mean + SD), width = 0.2) +
-        facet_wrap(~ Scope, ncol = 2) +
-  ggthemes::scale_fill_gdocs(guide = "none") +
-        labs(title = paste(trait, cv, metric, sep = " | "),
-             x = "Model", y = "Mean metric") +
-        theme_bw(base_size = 13)
+  print(ranking_across_plots[[plot_name]])
+}
+```
 
-      print(complementary_plots[[plot_name]])
-    }
-  }
+```{r save-ranking-figures, eval=FALSE}
+for (plot_name in names(ranking_across_plots)) {
+  ggsave(file.path(figures_dir, paste0("prediction_", plot_name, ".tiff")),
+         plot = ranking_across_plots[[plot_name]], width = 10, height = 9,
+         dpi = 300, compression = "lzw", bg = "white")
 }
 ```
 
 ### 9.2 Observed versus predicted values
 
-Each figure includes all 18 models for one trait, scenario and environment. All points are retained without averaging by observation; the same observations appear in multiple folds or repetitions and are not independent. The dashed line indicates identity. CV2 is in-sample recovery.
+Each figure combines the two water regimes of one year for one trait and evaluation scheme, with 18 models per environment. All points are retained without averaging by observation. Observations repeated across folds or repetitions are not independent. The dashed line indicates identity. For each trait, the observed and predicted axes share identical limits and breaks across all models, environments and evaluation schemes. Limits encompass the full range of observed and predicted values for that trait. CV2 represents in-sample recovery.
 
-```{r figure-observed-predicted, fig.width=16, fig.height=10}
+```{r figure-observed-predicted, fig.width=16, fig.height=20}
 observed_predicted_plots <- list()
 
 for (trait in c("GY", "KW")) {
+
+  trait_rows <- individual_predictions$Trait == trait
+
+  axis_limits <- range(
+    c(
+      individual_predictions$Observed[trait_rows],
+      individual_predictions$Predicted[trait_rows]
+    ),
+    finite = TRUE
+  )
+
+  axis_breaks <- pretty(axis_limits, n = 3)
+
+  axis_limits <- range(c(axis_limits, axis_breaks))
+
   for (cv in c("CV1", "CV2", "CV0", "CV00")) {
-    for (env in env_levels) {
-      plot_data <- individual_predictions %>%
-        dplyr::filter(Trait == trait, CV == cv, Env == env) %>%
-        dplyr::mutate(Model = factor(Model, levels = model_catalog$Model))
+    for (year in c("CS11", "CS12")) {
+      year_envs <- env_levels[startsWith(env_levels, year)]
+      environment_plots <- list()
 
-      plot_name <- paste(trait, cv, env, sep = "_")
+      for (env in year_envs) {
+        plot_data <- individual_predictions %>%
+          dplyr::filter(Trait == trait, CV == cv, Env == env) %>%
+          dplyr::mutate(Model = factor(Model, levels = model_class_order))
 
-      observed_predicted_plots[[plot_name]] <- ggplot(plot_data, aes(Observed, Predicted)) +
-        geom_point(alpha = 0.18, size = 0.6, color = ggthemes::gdocs_pal()(3)[1]) +
-        geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey40") +
-        facet_wrap(~ Model, ncol = 6) +
-        coord_equal() +
-        labs(title = paste(trait, cv, env, sep = " | "),
-             x = "Observed", y = "Predicted") +
-        theme_bw(base_size = 12)
+        environment_plots[[env]] <- ggplot(plot_data, aes(Observed, Predicted)) +
+          geom_point(alpha = 0.18, size = 0.6, color = ggthemes::gdocs_pal()(3)[1]) +
+          geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "grey40") +
+          facet_wrap(~ Model, ncol = 6,
+                     labeller = labeller(Model = as_labeller(model_labels_facet))) +
+          scale_x_continuous(breaks = axis_breaks) +
+          scale_y_continuous(breaks = axis_breaks) +
+          coord_equal(xlim = axis_limits, ylim = axis_limits) +
+          labs(title = env, x = "Observed", y = "Predicted") +
+          theme_bw(base_size = 12) +
+          theme(strip.text = element_text(size = 9), axis.text = element_text(size = 9),
+                plot.title = element_text(face = "bold", hjust = 0.5))
+      }
+
+      plot_name <- paste(trait, cv, year, sep = "_")
+      cv_label <- if (cv == "CV2") "CV2 (in-sample)" else cv
+      observed_predicted_plots[[plot_name]] <- patchwork::wrap_plots(environment_plots, ncol = 1) +
+        patchwork::plot_annotation(title = paste(trait, cv_label, year, sep = " | "))
 
       print(observed_predicted_plots[[plot_name]])
     }
@@ -1480,15 +1640,9 @@ TIFF exports are executed explicitly in the English version only.
 ```{r export-supplementary-figures, eval=FALSE}
 dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
 
-for (plot_name in names(complementary_plots)) {
-  ggsave(file.path(figures_dir, paste0("prediction_", plot_name, ".tiff")),
-         plot = complementary_plots[[plot_name]], width = 16, height = 10,
-         dpi = 300, compression = "lzw", bg = "white")
-}
-
 for (plot_name in names(observed_predicted_plots)) {
   ggsave(file.path(figures_dir, paste0("prediction_observed_predicted_", plot_name, ".tiff")),
-         plot = observed_predicted_plots[[plot_name]], width = 16, height = 10,
+         plot = observed_predicted_plots[[plot_name]], width = 16, height = 20,
          dpi = 300, compression = "lzw", bg = "white")
 }
 ```

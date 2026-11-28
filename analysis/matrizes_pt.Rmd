@@ -938,6 +938,7 @@ rownames(Z) <- Pheno$ObsID
 G <- tcrossprod(tcrossprod(Z, GAK1), Z)
 
 Gl <- marg.AK(y = Pheno$GY, AK1 = G, ml = 50)
+saveRDS(Gl, "output/Matrizes/Gl_GY.rds")
 
 IDs.L <- factor(Pheno$Pedigree, levels = rownames(GAK1))
 Z.L <- as.matrix(model.matrix(~ IDs.L - 1))
@@ -976,6 +977,7 @@ ZD <- tcrossprod(Z0, PAK1)
 P <- tcrossprod(ZD, Z0)
 
 Pl <- marg.AK(y = Pheno$GY, AK1 = P, ml = 50)
+saveRDS(Pl, "output/Matrizes/Pl_GY.rds")
 
 IDs.L <- rownames(NIR.all)
 Z.L <- as.matrix(model.matrix(~ IDs.L - 1))
@@ -1013,15 +1015,15 @@ PAKW[1:5, 1:5]
 
 ### 13.5 Calibração por característica para peso de grãos (KW), executada uma única vez
 
-As matrizes anteriores reproduzem os kernels não lineares já calibrados para GY. Para construir os kernels Gaussianos e arccosine correspondentes a KW, o chunk abaixo utiliza as mesmas distâncias, limites dos parâmetros, funções de verossimilhança marginal e regras de recursão, substituindo somente a resposta por `Pheno$KW`. O código carrega as entradas salvas e gera arquivos distintos com o sufixo `_KW`, sem repetir a calibração de GY ou a predição BGLR. O chunk permanece desativado na renderização normal e pode ser executado diretamente uma única vez na etapa de calibração de KW.
+As matrizes anteriores reproduzem os kernels não lineares já calibrados para GY. Para construir os kernels Gaussianos e arccosine correspondentes a KW, o chunk abaixo utiliza as mesmas distâncias, limites dos parâmetros, funções de verossimilhança marginal e regras de recursão, substituindo somente a resposta por `Pheno$KW`. O código utiliza os objetos compartilhados disponíveis em memória e gera arquivos distintos com o sufixo `_KW`, sem repetir a calibração de GY ou a predição BGLR. O chunk permanece desativado na renderização normal e pode ser executado diretamente uma única vez na etapa de calibração de KW.
 
 ```{r kw-trait-calibration, eval=FALSE}
 # One-time KW calibration. The Gaussian and arccosine functions are
 # defined above; only the KW-dependent parameters are estimated here.
-Pheno_KW <- readRDS("output/Matrizes/Pheno.rds")
-NIR_KW <- as.matrix(readRDS("output/Matrizes/NIR.all.rds"))
-ZEZE_KW <- as.matrix(readRDS("output/Matrizes/ZEZE.rds"))
-ZW_KW <- as.matrix(readRDS("output/Matrizes/ZW.rds"))
+Pheno_KW <- Pheno
+NIR_KW <- as.matrix(NIR.all)
+ZEZE_KW <- as.matrix(ZEZE)
+ZW_KW <- as.matrix(ZW)
 
 Geno_KW <- as.data.frame(data.table::fread(
   "data/GAPIT.Genotype.Numerical.txt"
@@ -1126,13 +1128,15 @@ print(data.frame(
 ))
 ```
 
-Os parâmetros Gaussianos e as profundidades KW são recuperados dos arquivos de calibração persistidos. As profundidades GY (49 para os dois kernels) correspondem aos valores registrados no manuscrito anterior; não foram armazenadas como objetos RDS separados. A tabela apresenta esses resultados históricos sem repetir a busca.
+Os parâmetros Gaussianos e as profundidades arccosine de ambas as características são recuperados dos respectivos arquivos de calibração. A tabela apresenta os parâmetros estimados sem repetir a calibração.
 
 ```{r kernel-parameters}
 solG <- readRDS("output/Matrizes/solG_GY.RDS")
 solP <- readRDS("output/Matrizes/solP_GY.RDS")
 solG_KW <- readRDS("output/Matrizes/solG_KW.RDS")
 solP_KW <- readRDS("output/Matrizes/solP_KW.RDS")
+Gl_GY <- readRDS("output/Matrizes/Gl_GY.rds")
+Pl_GY <- readRDS("output/Matrizes/Pl_GY.rds")
 Gl_KW <- readRDS("output/Matrizes/Gl_KW.rds")
 Pl_KW <- readRDS("output/Matrizes/Pl_KW.rds")
 
@@ -1142,8 +1146,8 @@ kernel_parameters <- data.frame(
   PhenomicGaussianH = c(solP$par[1], solP_KW$par[1]),
   GenomicGaussianPhi = c(solG$par[2], solG_KW$par[2]),
   PhenomicGaussianPhi = c(solP$par[2], solP_KW$par[2]),
-  GenomicArccosineDepth = c(49L, Gl_KW),
-  PhenomicArccosineDepth = c(49L, Pl_KW)
+  GenomicArccosineDepth = c(Gl_GY, Gl_KW),
+  PhenomicArccosineDepth = c(Pl_GY, Pl_KW)
 )
 
 knitr::kable(
@@ -1244,6 +1248,8 @@ kernel_plot_info <- data.frame(
   stringsAsFactors = FALSE
 )
 
+kernel_plot_objects <- list()
+
 for (i in seq_len(nrow(kernel_plot_info))) {
 
   current_name <- kernel_plot_info$KernelName[i]
@@ -1299,7 +1305,36 @@ for (i in seq_len(nrow(kernel_plot_info))) {
       panel.grid = element_blank()
     )
 
+  kernel_plot_objects[[current_name]] <- current_plot
   print(current_plot)
+}
+```
+
+Para cada família de kernel não linear e fonte de informação, os diagnósticos de GY (A) e KW (B) são apresentados lado a lado. Cada painel mantém sua própria ordenação hierárquica e escala de cores. Os kernels lineares compartilhados são apresentados individualmente.
+
+```{r kernel-diagnostic-paired, fig.width=12, fig.height=6, out.width='100%'}
+library(patchwork)
+
+kernel_pair_names <- c("GGK", "PGK", "GAK", "PAK")
+kernel_pair_plots <- list()
+
+for (kernel_name in kernel_pair_names) {
+  panel_gy <- kernel_plot_objects[[paste0(kernel_name, "_GY")]]
+  panel_kw <- kernel_plot_objects[[paste0(kernel_name, "_KW")]]
+
+  kernel_pair_plots[[kernel_name]] <- (
+    patchwork::wrap_plots(panel_gy, panel_kw, ncol = 2, guides = "keep") +
+      patchwork::plot_annotation(tag_levels = "A")
+  ) & theme(
+    plot.tag = element_text(face = "bold", size = 18),
+    plot.title = element_text(size = 14),
+    plot.subtitle = element_text(size = 12),
+    axis.title = element_text(size = 13),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 11)
+  )
+
+  print(kernel_pair_plots[[kernel_name]])
 }
 ```
 
@@ -1307,7 +1342,7 @@ for (i in seq_len(nrow(kernel_plot_info))) {
 
 Cada arquivo `.rds` preserva um objeto do R, incluindo os valores numéricos da matriz e os identificadores de suas linhas e colunas. Essa persistência permite reutilizar as matrizes em análises posteriores sem repetir as transformações anteriores.
 
-O chunk abaixo documenta a persistência dos objetos compartilhados e GY, usando os nomes explícitos definidos anteriormente. Para reproduzir a construção desde os dados brutos, execute os chunks de construção e calibração em ordem, execute `matrix-file-names` sem carregar as matrizes existentes e grave os objetos compartilhados e GY antes de executar `kw-trait-calibration`, que utiliza essas entradas persistidas. A gravação dos kernels KW e dos seus parâmetros é documentada na Seção 13.5. Durante a renderização normal, nenhum desses chunks de gravação é executado.
+O chunk abaixo documenta a persistência dos objetos compartilhados e GY, usando os nomes explícitos definidos anteriormente. Para reproduzir a construção desde os dados brutos, execute os chunks de construção e calibração em ordem, execute `matrix-file-names` sem carregar as matrizes existentes e execute `kw-trait-calibration` utilizando os objetos compartilhados em memória antes de gravar os objetos compartilhados e GY. A gravação dos kernels KW e dos seus parâmetros é documentada na Seção 13.5. Durante a renderização normal, nenhum desses chunks de gravação é executado.
 
 ```{r save-and-clean, message=FALSE, eval=FALSE}
 gy_and_shared_names <- c(shared_matrix_names, nonlinear_names)

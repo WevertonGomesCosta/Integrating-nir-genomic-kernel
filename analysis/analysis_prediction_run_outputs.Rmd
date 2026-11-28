@@ -128,7 +128,7 @@ nIter <- 5000
 burnIn <- 1000
 thin <- 10
 num_rep <- 10
-n_cores <- max(1L, parallel::detectCores() - 1L)
+n_cores <- 15L
 
 model_catalog <- data.frame(
   ModelNumber = 1:18,
@@ -407,7 +407,7 @@ foreach(i = seq_len(nrow(combos)),
     y_t <- as.numeric(yield$Y2)
     set.seed(mcmc_seed + (i - 1L) * 25L + fold_num)
     start_time <- Sys.time()
-    fit <- BGLR(y = y_t, ETA = Eta_by_trait[[trait_id]][[MODEL]], nIter = nIter, burnIn = burnIn, thin = thin, saveAt = save_prefix_full)
+    fit <- BGLR(y = y_t, ETA = Eta_by_trait[[trait_id]][[MODEL]], nIter = nIter, burnIn = burnIn, thin = thin, saveAt = save_prefix_full, verbose = FALSE)
     end_time <- Sys.time()
     runtime_full <- as.numeric(difftime(end_time, start_time, units = "secs"))
 
@@ -541,7 +541,7 @@ foreach(i = seq_len(nrow(combos)),
       y_t <- as.numeric(yield2$Y2)
       set.seed(mcmc_seed + (i - 1L) * 25L + 5L + (fold_num - 1L) * 4L + env_idx)
       start_time <- Sys.time()
-      fit <- BGLR(y = y_t, ETA = Eta_by_trait[[trait_id]][[MODEL]], nIter = nIter, burnIn = burnIn, thin = thin, saveAt = save_prefix_env)
+      fit <- BGLR(y = y_t, ETA = Eta_by_trait[[trait_id]][[MODEL]], nIter = nIter, burnIn = burnIn, thin = thin, saveAt = save_prefix_env, verbose = FALSE)
       end_time <- Sys.time()
       runtime_env <- as.numeric(difftime(end_time, start_time, units = "secs"))
 
