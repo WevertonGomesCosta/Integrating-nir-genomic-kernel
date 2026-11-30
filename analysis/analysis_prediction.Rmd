@@ -641,7 +641,153 @@ cvloo_design |>
 
 Assignment to the training set refers to the genotype partition. Actual response availability in the training environments depends on the observed data. Evaluation retains the original inclusion and masking rules; no new genotype filtering is imposed.
 
-### 7.4 File naming and downstream reproducibility
+### 7.4 Graphical representation of cross-validation schemes
+
+To visualize the two shared-fit structures, consider a complete illustrative grid of 50 genotypes across four environments. Ten genotypes are assigned to the validation fold and the remaining genotypes to the training partition. The same illustrative partition is used in all four panels, and environment 2 is held out in CV0 and CV00. The identifiers are fixed solely to reproduce the schematic, without using the actual experimental partition or changing the random number generator state.
+
+Training membership and evaluation targets are defined separately. CV1 and CV2 share the training set; CV2 evaluates the training observations themselves. CV0 and CV00 share the training set after excluding the held-out environment and validation-fold genotypes, but evaluate different groups within the held-out environment. The checks verify the counts and correspondence between the partitions before the figure is constructed.
+
+```{r cv-scheme-data}
+cv_scheme_scenarios <- c("CV1", "CV2", "CV0", "CV00")
+cv_scheme_environments <- paste0("Env ", 1:4)
+cv_scheme_held_environment <- "Env 2"
+
+cv_scheme_held_genotypes <- c(1L, 10L, 20L, 26L, 28L,
+                              30L, 31L, 40L, 45L, 48L)
+
+cv_scheme_data <- expand.grid(
+  Genotype = seq_len(50),
+  Environment = cv_scheme_environments,
+  Scenario = cv_scheme_scenarios,
+  KEEP.OUT.ATTRS = FALSE,
+  stringsAsFactors = FALSE
+)
+
+cv_scheme_data$HeldGenotype <-
+  cv_scheme_data$Genotype %in% cv_scheme_held_genotypes
+cv_scheme_data$HeldEnvironment <-
+  cv_scheme_data$Environment == cv_scheme_held_environment
+cv_scheme_data$LOEO <- cv_scheme_data$Scenario %in% c("CV0", "CV00")
+
+cv_scheme_data$Training <- with(
+  cv_scheme_data, !HeldGenotype & !(LOEO & HeldEnvironment)
+)
+
+cv_scheme_data$Evaluation <- with(
+  cv_scheme_data,
+  (Scenario == "CV1" & HeldGenotype) |
+    (Scenario == "CV2" & Training) |
+    (Scenario == "CV0" & HeldEnvironment & !HeldGenotype) |
+    (Scenario == "CV00" & HeldEnvironment & HeldGenotype)
+)
+
+cv_scheme_data$Masked <- !cv_scheme_data$Training
+
+cv_scheme_summary <- aggregate(
+  cbind(Training, Masked, Evaluation) ~ Scenario,
+  data = cv_scheme_data,
+  FUN = sum
+)
+cv_scheme_summary <- cv_scheme_summary[
+  match(cv_scheme_scenarios, cv_scheme_summary$Scenario), ]
+
+stopifnot(
+  nrow(cv_scheme_data) == 800L,
+  !anyDuplicated(cv_scheme_data[c("Genotype", "Environment", "Scenario")]),
+  all(cv_scheme_summary$Training == c(160L, 160L, 120L, 120L)),
+  all(cv_scheme_summary$Masked == c(40L, 40L, 80L, 80L)),
+  all(cv_scheme_summary$Evaluation == c(40L, 160L, 40L, 10L)),
+  identical(
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV1"],
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV2"]
+  ),
+  identical(
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV0"],
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV00"]
+  ),
+  all(with(cv_scheme_data, Evaluation[Scenario == "CV2"] ==
+                              Training[Scenario == "CV2"])),
+  !any(with(cv_scheme_data, Evaluation & Training & Scenario != "CV2")),
+  all(with(cv_scheme_data,
+    (Evaluation[Scenario == "CV0"] | Evaluation[Scenario == "CV00"]) ==
+      HeldEnvironment[Scenario == "CV0"]
+  )),
+  !any(with(cv_scheme_data,
+    Evaluation[Scenario == "CV0"] & Evaluation[Scenario == "CV00"]
+  ))
+)
+```
+
+The figure retains the four-panel arrangement of the manuscript. Blue cells indicate training observations, light cells represent masked observations, and black dots identify the evaluation records. In CV2, the dots are superimposed on the blue cells because evaluation uses the training set.
+
+```{r example-cv, fig.width=10, fig.height=8}
+cv_scheme_plots <- vector("list", length(cv_scheme_scenarios))
+
+for (cv_scheme_i in seq_along(cv_scheme_scenarios)) {
+  cv_scheme_panel <- subset(
+    cv_scheme_data, Scenario == cv_scheme_scenarios[cv_scheme_i]
+  )
+
+  cv_scheme_plots[[cv_scheme_i]] <-
+    ggplot2::ggplot(cv_scheme_panel, ggplot2::aes(Environment, Genotype)) +
+    ggplot2::geom_tile(
+      ggplot2::aes(fill = Training), height = 0.4, width = 0.9
+    ) +
+    ggplot2::geom_point(
+      data = subset(cv_scheme_panel, Evaluation),
+      color = "black", size = 2
+    ) +
+    ggplot2::scale_fill_manual(
+      values = c("TRUE" = "#5dade2", "FALSE" = "#F2F2F2"),
+      guide = "none"
+    ) +
+    ggplot2::scale_x_discrete(
+      limits = cv_scheme_environments,
+      labels = cv_scheme_environments
+    ) +
+    ggplot2::scale_y_continuous(
+      limits = c(0.5, 50.5), expand = c(0, 0)
+    ) +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(
+      axis.title = ggplot2::element_blank(),
+      axis.text.x = ggplot2::element_text(size = 10),
+      axis.text.y = ggplot2::element_blank(),
+      panel.grid = ggplot2::element_blank(),
+      plot.title = ggplot2::element_text(
+        hjust = 0.5, face = "bold", size = 14
+      ),
+      legend.position = "none"
+    ) +
+    ggplot2::labs(title = cv_scheme_scenarios[cv_scheme_i])
+}
+
+cv_scheme_figure <- gridExtra::arrangeGrob(
+  grobs = cv_scheme_plots, ncol = 2, nrow = 2,
+  bottom = grid::textGrob("Environments", gp = grid::gpar(fontsize = 14)),
+  left = grid::textGrob("Genotypes", rot = 90,
+                        gp = grid::gpar(fontsize = 14))
+)
+
+grid::grid.newpage()
+grid::grid.draw(cv_scheme_figure)
+```
+
+The export preserves the historical dimensions of 10 × 8 inches and uses the 600 dpi, LZW compression and white-background settings. The export chunk remains disabled during routine rendering.
+
+```{r save-cv-schemes, eval=FALSE}
+dir.create("output/figures", recursive = TRUE, showWarnings = FALSE)
+
+ggplot2::ggsave(
+  filename = "output/figures/cv-schemes.tiff",
+  plot = cv_scheme_figure,
+  device = "tiff",
+  width = 10, height = 8, units = "in",
+  dpi = 600, compression = "lzw", bg = "white"
+)
+```
+
+### 7.5 File naming and downstream reproducibility
 
 The prediction workflow uses a hierarchical output layout so that each validation scenario, environment, trait, repetition, and fold can be inspected independently. Scenario-specific CSV files are written under `output/results/`. Persistent `BGLR` fitting artifacts are stored only for the fit-owning scenarios: under `bglr_runs/CV1/` for the shared CV1/CV2 fit and under `bglr_runs/CV0/` for the shared CV0/CV00 fit. Therefore, `CV2` and `CV00` have their own prediction-result CSV trees but do not have independent BGLR fit trees. In these computational paths, `EtaName` is the internal model identifier, whereas the manuscript-facing label is stored in `Model`. Keeping this distinction explicit prevents the result files from being confused with the shared fitting artifacts.
 
@@ -697,7 +843,7 @@ In addition to the existing aggregate CSVs, Part II will store individual predic
 | `Training` | Whether the response was available to the fit |
 | `CV` | Evaluation scenario |
 
-### 7.5 Evaluation metrics and result summaries
+### 7.6 Evaluation metrics and result summaries
 
 Linear association between observed ($y$) and predicted ($\hat y$) values remains the primary metric, calculated using Pearson correlation. Spearman correlation and the Czekanowski coincidence index complement this assessment in terms of genotype ranking and selection, respectively.
 
@@ -712,7 +858,7 @@ The selection specification is a 20% intensity, with $k=\lceil 0.20n\rceil$, whe
 
 All three metrics are calculated within each model, trait, scenario, repetition, fold and environment combination, using the same valid pairs of observed and predicted values. Undefined correlations are not converted to zero. Environment-specific means are arithmetic means of the available fold-level metrics across the ten repetitions. Across-environment means give equal weight to the four environment-specific means, without weighting by the number of valid correlations; an undefined environment mean prevents the four-environment summary. With complete data, this is equivalent to the direct mean of all 200 metrics. Standard deviations are calculated directly from the available individual fold-level metrics (50 per environment and 200 across environments when complete), not from repetition means. Error bars describe this dispersion and are not confidence intervals. For CV2, results describe in-sample fit.
 
-### 7.6 Statistical comparison by paired bootstrap
+### 7.7 Statistical comparison by paired bootstrap
 
 Statistical comparisons are restricted to Pearson correlation. For each trait, scenario and target environment, and for the equally weighted four-environment summary, the ten repetitions are resampled with replacement using the same draws for all 18 models. Each repetition retains its five folds and relevant environments. Repetition means are used internally only as an equivalent computational representation of the complete metric blocks. For each family of 153 pairwise model differences, 5,000 bootstrap resamples provide approximate simultaneous 95% intervals using the 95th percentile of the maximum absolute centered contrast error. Incomplete Pearson families retain descriptive differences but receive no inferential intervals. The comparisons are conditional on the experimental population and existing fits; they do not quantify uncertainty in a new genotype population. Spearman and Czekanowski remain descriptive. All pairwise differences are reported in supplementary tables, with discussion guided by matched scientific contrasts.
 
