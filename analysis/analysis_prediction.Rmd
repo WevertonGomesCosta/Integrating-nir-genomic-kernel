@@ -718,7 +718,7 @@ stopifnot(
 )
 ```
 
-The figure retains the four-panel arrangement of the manuscript. Blue cells indicate training observations, light cells represent masked observations, and black dots identify the evaluation records. In CV2, the dots are superimposed on the blue cells because evaluation uses the training set.
+The figure retains the four-panel arrangement of the manuscript. Blue cells indicate training observations and light cells represent masked observations. Filled black dots indicate evaluation of masked observations (CV1, CV0 and CV00), whereas open circles identify evaluation of the training observations themselves in CV2, an in-sample recovery diagnostic rather than independent validation.
 
 ```{r example-cv, fig.width=10, fig.height=8}
 cv_scheme_plots <- vector("list", length(cv_scheme_scenarios))
@@ -734,8 +734,12 @@ for (cv_scheme_i in seq_along(cv_scheme_scenarios)) {
       ggplot2::aes(fill = Training), height = 0.4, width = 0.9
     ) +
     ggplot2::geom_point(
-      data = subset(cv_scheme_panel, Evaluation),
-      color = "black", size = 2
+      data = subset(cv_scheme_panel, Evaluation & !Training),
+      color = "black", size = 2, shape = 16
+    ) +
+    ggplot2::geom_point(
+      data = subset(cv_scheme_panel, Evaluation & Training),
+      color = "black", shape = 1, size = 1.15, stroke = 0.3
     ) +
     ggplot2::scale_fill_manual(
       values = c("TRUE" = "#5dade2", "FALSE" = "#F2F2F2"),
@@ -759,14 +763,65 @@ for (cv_scheme_i in seq_along(cv_scheme_scenarios)) {
       ),
       legend.position = "none"
     ) +
-    ggplot2::labs(title = cv_scheme_scenarios[cv_scheme_i])
+    ggplot2::labs(title = if (cv_scheme_scenarios[cv_scheme_i] == "CV2") {
+      "CV2 (in-sample recovery)"
+    } else {
+      cv_scheme_scenarios[cv_scheme_i]
+    })
 }
 
-cv_scheme_figure <- gridExtra::arrangeGrob(
+cv_scheme_panels <- gridExtra::arrangeGrob(
   grobs = cv_scheme_plots, ncol = 2, nrow = 2,
   bottom = grid::textGrob("Environments", gp = grid::gpar(fontsize = 14)),
   left = grid::textGrob("Genotypes", rot = 90,
                         gp = grid::gpar(fontsize = 14))
+)
+
+cv_scheme_legend <- grid::grobTree(
+  grid::rectGrob(
+    x = 0.08, y = 0.75, width = grid::unit(0.24, "in"),
+    height = grid::unit(0.06, "in"),
+    gp = grid::gpar(fill = "#5dade2", col = NA)
+  ),
+  grid::textGrob(
+    "Training observations",
+    x = 0.11, y = 0.75, just = "left",
+    gp = grid::gpar(fontsize = 10)
+  ),
+  grid::rectGrob(
+    x = 0.53, y = 0.75, width = grid::unit(0.24, "in"),
+    height = grid::unit(0.06, "in"),
+    gp = grid::gpar(fill = "#F2F2F2", col = NA)
+  ),
+  grid::textGrob(
+    "Masked observations",
+    x = 0.56, y = 0.75, just = "left",
+    gp = grid::gpar(fontsize = 10)
+  ),
+  grid::circleGrob(
+    x = 0.08, y = 0.25, r = grid::unit(1, "mm"),
+    gp = grid::gpar(fill = "black", col = NA)
+  ),
+  grid::textGrob(
+    "Out-of-sample evaluation",
+    x = 0.11, y = 0.25, just = "left",
+    gp = grid::gpar(fontsize = 10)
+  ),
+  grid::circleGrob(
+    x = 0.53, y = 0.25, r = grid::unit(1, "mm"),
+    gp = grid::gpar(fill = NA, col = "black", lwd = 0.8)
+  ),
+  grid::textGrob(
+    "In-sample evaluation",
+    x = 0.56, y = 0.25, just = "left",
+    gp = grid::gpar(fontsize = 10)
+  )
+)
+
+cv_scheme_figure <- gridExtra::arrangeGrob(
+  grobs = list(cv_scheme_panels, cv_scheme_legend),
+  ncol = 1,
+  heights = grid::unit.c(grid::unit(1, "null"), grid::unit(0.45, "in"))
 )
 
 grid::grid.newpage()
