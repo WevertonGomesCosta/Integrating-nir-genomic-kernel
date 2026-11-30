@@ -641,7 +641,153 @@ cvloo_design |>
 
 A atribuição ao conjunto de treinamento refere-se à partição dos genótipos. A disponibilidade efetiva de respostas nos ambientes de treinamento depende dos dados observados. A avaliação mantém os critérios originais de inclusão e mascaramento; não se exige uma nova filtragem de genótipos.
 
-### 7.4 Nomes de arquivos e reprodutibilidade nas etapas posteriores
+### 7.4 Representação gráfica dos esquemas de validação cruzada
+
+Para visualizar as duas estruturas de ajuste compartilhado, considere uma grade ilustrativa completa de 50 genótipos em quatro ambientes. Dez genótipos são atribuídos ao fold de validação e os demais à partição de treinamento. A mesma partição ilustrativa é usada nos quatro painéis, e o ambiente 2 é excluído nos cenários CV0 e CV00. Os identificadores foram fixados apenas para reproduzir o esquema gráfico, sem usar a partição real do experimento ou alterar o estado do gerador de números aleatórios.
+
+O conjunto de treinamento e as observações avaliadas são definidos separadamente. CV1 e CV2 compartilham o treinamento; em CV2, a avaliação é feita sobre as próprias observações de treinamento. CV0 e CV00 compartilham o treinamento após a exclusão do ambiente e dos genótipos do fold de validação, mas avaliam grupos distintos no ambiente excluído. As checagens verificam as contagens e a correspondência entre as partições antes da construção da figura.
+
+```{r cv-scheme-data}
+cv_scheme_scenarios <- c("CV1", "CV2", "CV0", "CV00")
+cv_scheme_environments <- paste0("Env ", 1:4)
+cv_scheme_held_environment <- "Env 2"
+
+cv_scheme_held_genotypes <- c(1L, 10L, 20L, 26L, 28L,
+                              30L, 31L, 40L, 45L, 48L)
+
+cv_scheme_data <- expand.grid(
+  Genotype = seq_len(50),
+  Environment = cv_scheme_environments,
+  Scenario = cv_scheme_scenarios,
+  KEEP.OUT.ATTRS = FALSE,
+  stringsAsFactors = FALSE
+)
+
+cv_scheme_data$HeldGenotype <-
+  cv_scheme_data$Genotype %in% cv_scheme_held_genotypes
+cv_scheme_data$HeldEnvironment <-
+  cv_scheme_data$Environment == cv_scheme_held_environment
+cv_scheme_data$LOEO <- cv_scheme_data$Scenario %in% c("CV0", "CV00")
+
+cv_scheme_data$Training <- with(
+  cv_scheme_data, !HeldGenotype & !(LOEO & HeldEnvironment)
+)
+
+cv_scheme_data$Evaluation <- with(
+  cv_scheme_data,
+  (Scenario == "CV1" & HeldGenotype) |
+    (Scenario == "CV2" & Training) |
+    (Scenario == "CV0" & HeldEnvironment & !HeldGenotype) |
+    (Scenario == "CV00" & HeldEnvironment & HeldGenotype)
+)
+
+cv_scheme_data$Masked <- !cv_scheme_data$Training
+
+cv_scheme_summary <- aggregate(
+  cbind(Training, Masked, Evaluation) ~ Scenario,
+  data = cv_scheme_data,
+  FUN = sum
+)
+cv_scheme_summary <- cv_scheme_summary[
+  match(cv_scheme_scenarios, cv_scheme_summary$Scenario), ]
+
+stopifnot(
+  nrow(cv_scheme_data) == 800L,
+  !anyDuplicated(cv_scheme_data[c("Genotype", "Environment", "Scenario")]),
+  all(cv_scheme_summary$Training == c(160L, 160L, 120L, 120L)),
+  all(cv_scheme_summary$Masked == c(40L, 40L, 80L, 80L)),
+  all(cv_scheme_summary$Evaluation == c(40L, 160L, 40L, 10L)),
+  identical(
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV1"],
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV2"]
+  ),
+  identical(
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV0"],
+    cv_scheme_data$Training[cv_scheme_data$Scenario == "CV00"]
+  ),
+  all(with(cv_scheme_data, Evaluation[Scenario == "CV2"] ==
+                              Training[Scenario == "CV2"])),
+  !any(with(cv_scheme_data, Evaluation & Training & Scenario != "CV2")),
+  all(with(cv_scheme_data,
+    (Evaluation[Scenario == "CV0"] | Evaluation[Scenario == "CV00"]) ==
+      HeldEnvironment[Scenario == "CV0"]
+  )),
+  !any(with(cv_scheme_data,
+    Evaluation[Scenario == "CV0"] & Evaluation[Scenario == "CV00"]
+  ))
+)
+```
+
+A figura mantém a organização em quatro painéis do manuscrito. Células azuis indicam observações de treinamento, células claras representam observações mascaradas e pontos pretos identificam as observações avaliadas. Em CV2, os pontos são sobrepostos às células azuis porque a avaliação é realizada no treinamento.
+
+```{r example-cv, fig.width=10, fig.height=8}
+cv_scheme_plots <- vector("list", length(cv_scheme_scenarios))
+
+for (cv_scheme_i in seq_along(cv_scheme_scenarios)) {
+  cv_scheme_panel <- subset(
+    cv_scheme_data, Scenario == cv_scheme_scenarios[cv_scheme_i]
+  )
+
+  cv_scheme_plots[[cv_scheme_i]] <-
+    ggplot2::ggplot(cv_scheme_panel, ggplot2::aes(Environment, Genotype)) +
+    ggplot2::geom_tile(
+      ggplot2::aes(fill = Training), height = 0.4, width = 0.9
+    ) +
+    ggplot2::geom_point(
+      data = subset(cv_scheme_panel, Evaluation),
+      color = "black", size = 2
+    ) +
+    ggplot2::scale_fill_manual(
+      values = c("TRUE" = "#5dade2", "FALSE" = "#F2F2F2"),
+      guide = "none"
+    ) +
+    ggplot2::scale_x_discrete(
+      limits = cv_scheme_environments,
+      labels = paste0("Amb ", 1:4)
+    ) +
+    ggplot2::scale_y_continuous(
+      limits = c(0.5, 50.5), expand = c(0, 0)
+    ) +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(
+      axis.title = ggplot2::element_blank(),
+      axis.text.x = ggplot2::element_text(size = 10),
+      axis.text.y = ggplot2::element_blank(),
+      panel.grid = ggplot2::element_blank(),
+      plot.title = ggplot2::element_text(
+        hjust = 0.5, face = "bold", size = 14
+      ),
+      legend.position = "none"
+    ) +
+    ggplot2::labs(title = cv_scheme_scenarios[cv_scheme_i])
+}
+
+cv_scheme_figure <- gridExtra::arrangeGrob(
+  grobs = cv_scheme_plots, ncol = 2, nrow = 2,
+  bottom = grid::textGrob("Ambientes", gp = grid::gpar(fontsize = 14)),
+  left = grid::textGrob("Genótipos", rot = 90,
+                        gp = grid::gpar(fontsize = 14))
+)
+
+grid::grid.newpage()
+grid::grid.draw(cv_scheme_figure)
+```
+
+A exportação preserva as dimensões históricas de 10 × 8 polegadas e utiliza o padrão de 600 dpi, compressão LZW e fundo branco. O chunk de exportação permanece desativado durante a renderização de rotina.
+
+```{r save-cv-schemes, eval=FALSE}
+dir.create("output/figures", recursive = TRUE, showWarnings = FALSE)
+
+ggplot2::ggsave(
+  filename = "output/figures/cv-schemes_pt.tiff",
+  plot = cv_scheme_figure,
+  device = "tiff",
+  width = 10, height = 8, units = "in",
+  dpi = 600, compression = "lzw", bg = "white"
+)
+```
+
+### 7.5 Nomes de arquivos e reprodutibilidade nas etapas posteriores
 
 O fluxo de predição organiza muitos arquivos, e seus nomes precisam carregar informação suficiente para identificar o cenário de validação, o trait, o modelo ajustado, a repetição e o fold ou ambiente deixado de fora. Os CSVs específicos de cada cenário são gravados em `output/results/`. Já os artefatos persistentes de ajuste do `BGLR` são armazenados apenas para os cenários que possuem o ajuste compartilhado: em `bglr_runs/CV1/` para o ajuste comum a CV1/CV2 e em `bglr_runs/CV0/` para o ajuste comum a CV0/CV00. Portanto, `CV2` e `CV00` possuem suas próprias árvores de resultados de predição em CSV, mas não possuem árvores independentes de ajuste do BGLR. Nesses caminhos computacionais, `EtaName` é o identificador interno do modelo, enquanto o rótulo usado no manuscrito fica armazenado em `Model`.
 
@@ -697,7 +843,7 @@ Além dos CSVs agregados existentes, a Parte II armazenará as predições indiv
 | `Training` | Indica se a resposta esteve disponível para o ajuste |
 | `CV` | Cenário de avaliação |
 
-### 7.5 Métricas de avaliação e resumo dos resultados
+### 7.6 Métricas de avaliação e resumo dos resultados
 
 A associação linear entre os valores observados ($y$) e preditos ($\hat y$) permanece como a métrica principal, calculada pela correlação de Pearson. A correlação de Spearman e o índice de coincidência de Czekanowski complementam essa avaliação, respectivamente, quanto à ordenação e à seleção de genótipos.
 
@@ -712,7 +858,7 @@ Adota-se como especificação de seleção uma intensidade de 20%, com $k=\lceil
 
 As três métricas são calculadas dentro de cada combinação de modelo, característica, cenário, repetição, fold e ambiente, usando os mesmos pares válidos de valores observados e preditos. Correlações indefinidas não são convertidas em zero. As médias por ambiente são médias aritméticas das métricas disponíveis dos folds ao longo das dez repetições. A média conjunta atribui o mesmo peso às quatro médias ambientais, sem ponderação pelo número de correlações válidas; uma média ambiental indefinida impede o resumo dos quatro ambientes. Com dados completos, esse cálculo equivale à média direta das 200 métricas. Os desvios-padrão são calculados diretamente sobre as métricas individuais disponíveis dos folds (50 por ambiente e 200 entre ambientes, quando completas), não sobre as médias das repetições. As barras de erro descrevem essa dispersão e não são intervalos de confiança. Para CV2, os resultados são de ajuste dentro da amostra.
 
-### 7.6 Comparação estatística por bootstrap pareado
+### 7.7 Comparação estatística por bootstrap pareado
 
 As comparações estatísticas são restritas à correlação de Pearson. Para cada característica, cenário e ambiente-alvo, e para o resumo com peso igual dos quatro ambientes, as dez repetições são reamostradas com reposição, utilizando os mesmos sorteios para os 18 modelos. Cada repetição mantém seus cinco folds e os ambientes pertinentes. As médias por repetição são utilizadas internamente apenas como representação computacional equivalente dos blocos completos de métricas. Para cada família de 153 diferenças pareadas entre modelos, 5.000 reamostragens bootstrap fornecem intervalos simultâneos aproximados de 95%, utilizando o percentil de 95% do maior erro absoluto centrado dos contrastes. Famílias de Pearson incompletas mantêm as diferenças descritivas, mas não recebem intervalos inferenciais. As comparações são condicionadas à população experimental e aos ajustes existentes; não quantificam a incerteza em uma nova população de genótipos. Spearman e Czekanowski permanecem descritivos. Todas as diferenças pareadas são apresentadas em tabelas suplementares, com discussão orientada pelos contrastes científicos entre modelos equivalentes.
 
