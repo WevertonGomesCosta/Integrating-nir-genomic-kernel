@@ -550,6 +550,21 @@ combined_plot <- patchwork::wrap_plots(
 print(combined_plot)
 ```
 
+Para a Figura 2 do manuscrito, a versão em inglês amplia apenas a tipografia da figura combinada antes da exportação. A configuração correspondente é apresentada abaixo para referência, sem executar a exportação nem alterar as figuras do tutorial.
+
+```{r article_main_plot_typography, eval=FALSE}
+combined_plot_article <- combined_plot &
+  theme(
+    plot.title = element_text(size = 24),
+    plot.subtitle = element_text(size = 20),
+    axis.title = element_text(size = 22),
+    axis.text = element_text(size = 20),
+    strip.text = element_text(size = 20),
+    legend.title = element_text(size = 22),
+    legend.text = element_text(size = 20)
+  )
+```
+
 
 
 ### 5.7 Variáveis climáticas diárias adicionais

@@ -547,9 +547,20 @@ print(combined_plot)
 ```
 
 ```{r save_combined_main_plot, include=FALSE, eval=FALSE}
+combined_plot_article <- combined_plot &
+  theme(
+    plot.title = element_text(size = 24),
+    plot.subtitle = element_text(size = 20),
+    axis.title = element_text(size = 22),
+    axis.text = element_text(size = 20),
+    strip.text = element_text(size = 20),
+    legend.title = element_text(size = 22),
+    legend.text = element_text(size = 20)
+  )
+
 ggsave(
   filename = "output/climate_results/combined_climate_plot.tiff",
-  plot = combined_plot,
+  plot = combined_plot_article,
     width = 16,
     height = 14,
     dpi = 600,
