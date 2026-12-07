@@ -1636,15 +1636,66 @@ for (trait in c("GY", "KW")) {
 }
 ```
 
-As exportações de TIFF são executadas explicitamente somente na versão EN.
+As exportações manuais em português usam o sufixo _pt, sem substituir os TIFFs do artigo em inglês.
 
 ```{r export-supplementary-figures, eval=FALSE}
-dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
+# Figuras suplementares S7-S14: configuracao editorial FE04C-A04-R1.
+model_labels_supplement <- setNames(
+  paste(model_class_order, rep(model_class_labels, each = 3L), sep = "\n"),
+  model_class_order
+)
 
+supplement_environment_plot <- function(p) {
+  stopifnot(length(p$layers) == 2L, !is.null(p$theme$geom))
+  candidate <- p +
+    facet_wrap(~Model,ncol=6,labeller=labeller(Model=as_labeller(model_labels_supplement))) +
+    (theme_few(base_size=11.5) %+replace%
+      theme(
+        plot.title=element_text(size=18,face='plain'),
+        panel.grid.major=element_line(linewidth=0.25,colour='grey85'),
+        panel.grid.minor=element_line(linewidth=0.15,colour='grey92'),
+        panel.border=element_rect(colour='grey40',fill=NA,linewidth=0.5),
+        strip.background=element_rect(fill='grey90',colour='grey45',linewidth=0.5),
+        strip.text=element_text(size=13.5,face='plain',lineheight=0.95),
+        axis.title=element_text(size=16),
+        axis.text=element_text(size=10.5),
+        axis.text.x=element_text(size=9.5,angle=0,hjust=0.5,margin=margin(t=1)),
+        # Separate adjacent facet endpoints; only X tick text is slightly smaller.
+        panel.spacing.x=grid::unit(5,'mm'),
+        axis.text.y=element_text(margin=margin(r=1)),
+        axis.ticks=element_line(linewidth=0.4,colour='grey35'),
+        axis.ticks.length=grid::unit(1.8,'pt'),
+        plot.margin=margin(4,4,4,4)
+      )) +
+    guides(x=guide_axis(n.dodge=1,check.overlap=FALSE))
+  # Preservar geometrias e ordem das camadas; alterar apenas o tamanho dos pontos.
+  candidate$layers[[1L]] <- geom_point(alpha = 0.18, size = 0.375,
+                                      color = ggthemes::gdocs_pal()(3)[1])
+  candidate$theme$geom <- p$theme$geom
+  candidate
+}
+
+dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
 for (plot_name in names(observed_predicted_plots)) {
-  ggsave(file.path(figures_dir, paste0("prediction_observed_predicted_", plot_name, ".tiff")),
-         plot = observed_predicted_plots[[plot_name]], width = 32, height = 20,
-         dpi = 300, compression = "lzw", bg = "white")
+  # Reutilizar os quatro graficos originais sem alterar os objetos do tutorial.
+  original <- observed_predicted_plots[[plot_name]]
+  environment_names <- c("CS11_WS", "CS12_WS", "CS11_WW", "CS12_WW")
+  candidate_plots <- setNames(lapply(seq_along(environment_names), function(i) {
+    p <- original[[i]]
+    stopifnot(identical(p$labels$title, environment_names[[i]]))
+    supplement_environment_plot(p)
+  }), environment_names)
+  trait <- sub("_.*$", "", plot_name)
+  cv <- sub("^[^_]+_", "", plot_name)
+  cv_label <- if (cv == "CV2") "CV2 (dentro da amostra)" else cv
+  supplement_plot <- patchwork::wrap_plots(candidate_plots, ncol = 2, nrow = 2) +
+    patchwork::plot_annotation(
+      title = paste(trait, cv_label, sep = " | "),
+      theme = theme(plot.title = element_text(size = 19, hjust = 0, face = "plain"))
+    )
+  ggsave(file.path(figures_dir, paste0("prediction_observed_predicted_", plot_name, "_pt.tiff")),
+         plot = supplement_plot, width = 20, height = 12.5, units = "in",
+         dpi = 300, compression = "zip", bg = "white")
 }
 ```
 
