@@ -1259,9 +1259,11 @@ plot_kw
 ```
 
 ```{r save-figure-cv12, eval=FALSE}
+# As figuras do manuscrito sao exportadas pela versao em ingles (visualization.Rmd).
+# As exportacoes manuais em portugues usam o sufixo _pt para preservar os TIFFs do artigo.
 dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
-ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined_pt.tiff"), plot = plot_gy, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined_pt.tiff"), plot = plot_kw, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
 ```
 
 ```{r figure-cvloo}
@@ -1503,10 +1505,11 @@ plot_kw_cv0
 ```
 
 ```{r save-figure-cvloo, eval=FALSE}
-ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+# Exportacoes do tutorial em portugues; os TIFFs do manuscrito permanecem separados.
+ggsave(file.path(figures_dir, "prediction_GY_CV00_pt.tiff"), plot = plot_gy_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV0_pt.tiff"), plot = plot_gy_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV00_pt.tiff"), plot = plot_kw_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV0_pt.tiff"), plot = plot_kw_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
 ```
 
 ### 9.1 Ranqueamento e coincidência de seleção entre ambientes

@@ -1260,10 +1260,66 @@ plot_kw <- cv12_plot_data %>%
 plot_kw
 ```
 
+```{r article-prediction-settings, eval=FALSE}
+# Manuscript Figures 4–9: separate article objects, leaving tutorial plots intact.
+kernel_row <- rep(" ", length(model_class_order))
+kernel_row[model_class_centers] <- model_class_labels
+model_labels_article <- setNames(
+  paste(model_class_order, kernel_row, sep = "\n"),
+  model_class_order
+)
+
+theme_article <- theme(
+  plot.title = element_text(size = 24),
+  axis.title = element_text(size = 22),
+  axis.text.x = element_text(size = 18),
+  axis.text.y = element_text(size = 20),
+  legend.title = element_text(size = 22),
+  legend.text = element_text(size = 20),
+  strip.text = element_text(size = 20)
+)
+
+# Replace only the text layer in a new plot object; do not modify the original layer.
+prediction_plot_article <- function(p, correct_gy_cv0 = FALSE) {
+  text_index <- which(vapply(p$layers, function(layer) {
+    inherits(layer$geom, "GeomText")
+  }, logical(1)))
+  stopifnot(length(text_index) == 1L)
+
+  # Reuse the original text aesthetics, including the label formatting.
+  text_mapping <- p$layers[[text_index]]$mapping
+  if (correct_gy_cv0) {
+    # Figure 5 only: move two labels, not their correlations or error bars.
+    y <- rlang::quo_get_expr(text_mapping$y)
+    text_mapping$y <- rlang::quo_set_expr(text_mapping$y, rlang::expr(
+      ifelse(
+        (as.character(Model) == "M2" & as.character(Env_leave) == "CS12_WW") |
+          (as.character(Model) == "M11" & as.character(Env_leave) == "CS11_WS"),
+        !!y - 0.04, !!y
+      )
+    ))
+  }
+
+  article <- p +
+    scale_x_discrete(name = "Model", labels = model_labels_article) +
+    theme_article
+  article$layers[[text_index]] <- geom_text(
+    mapping = text_mapping,
+    angle = 90, hjust = 0.5, vjust = 0.5, show.legend = FALSE,
+    size = 18, size.unit = "pt"
+  )
+  article
+}
+
+```
+
 ```{r save-figure-cv12, eval=FALSE}
+# Run article-prediction-settings before exporting the manuscript TIFFs.
 dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
-ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+plot_gy_article <- prediction_plot_article(plot_gy)
+plot_kw_article <- prediction_plot_article(plot_kw)
+ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
 ```
 
 ```{r figure-cvloo}
@@ -1505,10 +1561,15 @@ plot_kw_cv0
 ```
 
 ```{r save-figure-cvloo, eval=FALSE}
-ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0, width = 16, height = 12, dpi = 600, compression = "lzw", bg = "white")
+# Run article-prediction-settings before exporting the manuscript TIFFs.
+plot_gy_cv00_article <- prediction_plot_article(plot_gy_cv00)
+plot_gy_cv0_article <- prediction_plot_article(plot_gy_cv0, correct_gy_cv0 = TRUE)
+plot_kw_cv00_article <- prediction_plot_article(plot_kw_cv00)
+plot_kw_cv0_article <- prediction_plot_article(plot_kw_cv0)
+ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
 ```
 
 ### 9.1 Across-environment ranking and selection overlap
