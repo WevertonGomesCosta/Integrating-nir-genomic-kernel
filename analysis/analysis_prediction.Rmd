@@ -828,7 +828,7 @@ grid::grid.newpage()
 grid::grid.draw(cv_scheme_figure)
 ```
 
-The export preserves the historical dimensions of 10 × 8 inches and uses the 600 dpi, LZW compression and white-background settings. The export chunk remains disabled during routine rendering.
+The export preserves the historical dimensions of 10 × 8 inches and uses 300 dpi, Deflate compression and a white background. The export chunk remains disabled during routine rendering.
 
 ```{r save-cv-schemes, eval=FALSE}
 dir.create("output/figures", recursive = TRUE, showWarnings = FALSE)
@@ -838,7 +838,7 @@ ggplot2::ggsave(
   plot = cv_scheme_figure,
   device = "tiff",
   width = 10, height = 8, units = "in",
-  dpi = 600, compression = "lzw", bg = "white"
+  dpi = 300, compression = "zip", bg = "white"
 )
 ```
 

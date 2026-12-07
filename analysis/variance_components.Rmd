@@ -1145,8 +1145,8 @@ ggsave(
   plot = variance_plot,
     width = 12,
     height = 12,
-    dpi = 600,
-    compression = "lzw",
+    dpi = 300,
+    compression = "zip",
     bg = "white"
 )
 ```

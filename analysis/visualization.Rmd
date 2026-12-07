@@ -1318,8 +1318,8 @@ prediction_plot_article <- function(p, correct_gy_cv0 = FALSE) {
 dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
 plot_gy_article <- prediction_plot_article(plot_gy)
 plot_kw_article <- prediction_plot_article(plot_kw)
-ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV1_CV2_combined.tiff"), plot = plot_gy_article, width = 21, height = 12, dpi = 300, compression = "zip", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV1_CV2_combined.tiff"), plot = plot_kw_article, width = 21, height = 12, dpi = 300, compression = "zip", bg = "white")
 ```
 
 ```{r figure-cvloo}
@@ -1566,10 +1566,10 @@ plot_gy_cv00_article <- prediction_plot_article(plot_gy_cv00)
 plot_gy_cv0_article <- prediction_plot_article(plot_gy_cv0, correct_gy_cv0 = TRUE)
 plot_kw_cv00_article <- prediction_plot_article(plot_kw_cv00)
 plot_kw_cv0_article <- prediction_plot_article(plot_kw_cv0)
-ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
-ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0_article, width = 21, height = 12, dpi = 600, compression = "lzw", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV00.tiff"), plot = plot_gy_cv00_article, width = 21, height = 12, dpi = 300, compression = "zip", bg = "white")
+ggsave(file.path(figures_dir, "prediction_GY_CV0.tiff"), plot = plot_gy_cv0_article, width = 21, height = 12, dpi = 300, compression = "zip", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV00.tiff"), plot = plot_kw_cv00_article, width = 21, height = 12, dpi = 300, compression = "zip", bg = "white")
+ggsave(file.path(figures_dir, "prediction_KW_CV0.tiff"), plot = plot_kw_cv0_article, width = 21, height = 12, dpi = 300, compression = "zip", bg = "white")
 ```
 
 ### 9.1 Across-environment ranking and selection overlap

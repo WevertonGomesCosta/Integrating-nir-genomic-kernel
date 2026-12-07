@@ -563,8 +563,8 @@ ggsave(
   plot = combined_plot_article,
     width = 16,
     height = 14,
-    dpi = 600,
-    compression = "lzw",
+    dpi = 300,
+    compression = "zip",
     bg = "white"
 )
 ```
@@ -720,8 +720,8 @@ ggsave(
   plot = combined_additional_plots,
     width = 16,
     height = 14,
-    dpi = 600,
-    compression = "lzw",
+    dpi = 300,
+    compression = "zip",
     bg = "white"
 )
 ```
